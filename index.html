@@ -428,7 +428,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   };
   var WIDE = { food: true };
   var WEEK_STARTS_ON = 6; // Saturday
-  var APP_VERSION = '4.6'; // keep in step with version.json
+  var APP_VERSION = '4.7'; // keep in step with version.json
 
   var $ = function (id) { return document.getElementById(id); };
   var sb = null;
@@ -512,7 +512,8 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     var range = rangeLabel(start);
     if (weekOffset === 0) {
       var dayNum = Math.round((new Date().setHours(0, 0, 0, 0) - start.getTime()) / 86400000) + 1;
-      range += ' · Day ' + Math.min(7, Math.max(1, dayNum)) + ' of 7';
+      var daysLeft = 8 - Math.min(7, Math.max(1, dayNum)); // today counts as a day left
+      range += ' · ' + (daysLeft === 1 ? 'Last day' : daysLeft + ' days left');
     }
     $('week-range').textContent = range;
     $('next-week').disabled = weekOffset >= 0;
