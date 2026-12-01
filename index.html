@@ -212,6 +212,15 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
 .bub .ph { display: block; width: 180px; max-width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; background: var(--bg); pointer-events: none; }
 .bub .ph.wait { display: grid; place-items: center; color: var(--muted); }
 .bub .t .need { color: var(--muted); font-weight: 500; }
+.recbar { display: flex; align-items: center; gap: 10px; margin-inline: 52px; padding: 6px 6px 6px 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.recbar span { flex: 1; min-width: 0; }
+.recbar button { width: 36px; height: 36px; border: none; border-radius: 50%; background: var(--bg); color: var(--fg); font-size: 18px; display: grid; place-items: center; cursor: pointer; }
+.recdot { display: block; width: 10px; height: 10px; border-radius: 50%; background: #E5484D; flex-shrink: 0; animation: recblink 1s ease-in-out infinite; }
+@keyframes recblink { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .recdot { animation: none; } }
+.bub .vn { display: flex; align-items: center; gap: 10px; min-width: 170px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bub .vn .play { width: 36px; height: 36px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex-shrink: 0; }
+.bub .vn .wave { flex: 1; height: 4px; border-radius: 2px; background: var(--track); }
 .viewer { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.92); display: flex; align-items: center; justify-content: center; padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px calc(env(safe-area-inset-bottom, 0px) + 12px); }
 .viewer img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
 .viewer p { color: #fff; font-size: 14px; }
@@ -281,6 +290,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
       <div class="preview" id="preview" hidden></div>
       <div class="terms" id="terms" hidden></div>
       <div class="attach" id="attach" hidden><img id="attach-img" alt=""><span id="attach-text">Receipt photo attached</span><button type="button" id="attach-x" aria-label="Remove photo">×</button></div>
+      <div class="recbar" id="recbar" hidden><i class="recdot" id="rec-dot"></i><button type="button" id="rec-play" aria-label="Play voice note"></button><span id="rec-text">Recording 0:00</span><button type="button" id="rec-stop" aria-label="Stop recording"></button><button type="button" id="rec-x" aria-label="Delete voice note">×</button></div>
       <div class="comp-row">
         <button class="modebtn" id="modebtn" type="button" aria-label="Show number pad"></button>
         <div class="cfield">
@@ -289,6 +299,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
           <input id="entry" type="text" maxlength="160" autocomplete="off" enterkeyhint="send" placeholder="150 club entry">
           <button class="camb" id="cambtn" type="button" aria-label="Add a receipt photo"></button>
           <input id="photo-in" type="file" accept="image/*" hidden>
+          <button class="camb" id="micbtn" type="button" aria-label="Record a voice note"></button>
         </div>
         <button class="sendbtn" id="sendbtn" type="button" aria-label="Save entry"></button>
       </div>
@@ -423,12 +434,15 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     pin: '<path d="M9 3.5h6l-1 5.5 3 3V14H7v-2l3-3z"/><path d="M12 14v6.5"/>',
     pen: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
     camera: '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.5-2h5L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.5" r="3.5"/>',
+    mic: '<rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/>',
+    play: '<path d="M8 5.5l10.5 6.5L8 18.5z" fill="currentColor"/>',
+    stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/>',
     dot: '<circle cx="12" cy="12" r="4"/>',
     trash: '<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>'
   };
   var WIDE = { food: true };
   var WEEK_STARTS_ON = 6; // Saturday
-  var APP_VERSION = '4.7'; // keep in step with version.json
+  var APP_VERSION = '4.8'; // keep in step with version.json
 
   var $ = function (id) { return document.getElementById(id); };
   var sb = null;
@@ -440,6 +454,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   var expr = '', padOpen = false, sending = false, scrollToEnd = false;
   var photo = null, thumbs = {}, thumbReq = {}; // photo = { thumb, data } waiting to be sent
   var tags = [], tagIdx = -1, mainNote = ''; // a note per number in a sum
+  var voice = null, rec = null, voiceData = {}, player = null, playingId = null; // voice = { data, secs } waiting to be sent
 
   /* ---------- helpers ---------- */
   function el(tag, cls, text) {
@@ -582,13 +597,22 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
       var unsorted = x.envelope_id === 'unknown' || !env;
       var who = mine ? 'You' : (members[x.spent_by] || 'Someone');
       var time = isNaN(d) ? '' : d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-      b.setAttribute('aria-label', (x.amount == null ? 'Receipt photo, amount not added yet' : fmt(x.amount) + ' EGP') + (x.note ? ', ' + x.note : '') + ', ' + (unsorted ? 'unsorted' : env.name) + ', ' + who + (time ? ' at ' + time : '') + '. Press and hold for options');
+      var isVoice = x.voice_secs != null;
+      b.setAttribute('aria-label', (x.amount == null ? (isVoice ? 'Voice note, ' + mmss(x.voice_secs) + ', items not added yet' : 'Receipt photo, amount not added yet') : fmt(x.amount) + ' EGP') + (x.note ? ', ' + x.note : '') + ', ' + (unsorted ? 'unsorted' : env.name) + ', ' + who + (time ? ' at ' + time : '') + '. Press and hold for options');
       if (x.has_photo) {
         if (thumbs[x.id]) { var im = el('img', 'ph'); im.alt = ''; im.src = thumbs[x.id]; b.appendChild(im); }
         else { var ph = el('span', 'ph wait'); ph.appendChild(icon('camera', 26)); b.appendChild(ph); }
       }
+      if (isVoice) {
+        var vn = el('span', 'vn'), pl = el('span', 'play');
+        pl.appendChild(icon(playingId === x.id ? 'stop' : 'play', 18));
+        vn.appendChild(pl);
+        vn.appendChild(el('span', 'wave'));
+        vn.appendChild(el('span', null, playingId === x.id ? 'Playing' : mmss(x.voice_secs)));
+        b.appendChild(vn);
+      }
       var t = el('span', 't');
-      if (x.amount == null) t.appendChild(el('b', 'need', 'Receipt · amount to add'));
+      if (x.amount == null) t.appendChild(el('b', 'need', isVoice ? 'Voice note · items to add' : 'Receipt · amount to add'));
       else t.appendChild(el('b', null, fmt(x.amount)));
       if (x.note) t.appendChild(document.createTextNode(' · ' + x.note));
       b.appendChild(t);
@@ -647,6 +671,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     b.addEventListener('click', function (ev) {
       if (suppressClick) { suppressClick = false; return; }
       if (ev.detail === 0) { openMenu(x); return; } // keyboard
+      if (x.voice_secs != null) { playVoice(x.id); return; }
       if (x.has_photo) { openViewer(x.id); return; }
       if (!holdHintShown) { holdHintShown = true; showToast('Press and hold an entry for options'); }
     });
@@ -666,7 +691,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   function openMenu(x) {
     menuEntry = x;
     var d = new Date(x.spent_at);
-    $('menu-title').textContent = (x.amount == null ? 'Receipt' : fmt(x.amount) + ' EGP') + (x.note ? ' · ' + x.note : '');
+    $('menu-title').textContent = (x.amount == null ? (x.voice_secs != null ? 'Voice note' : 'Receipt') : fmt(x.amount) + ' EGP') + (x.note ? ' · ' + x.note : '');
     $('menu-sub').textContent = (x.spent_by === myId ? 'You' : (members[x.spent_by] || 'Someone')) +
       (isNaN(d) ? '' : ' · ' + d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }));
     $('menu-env-now').textContent = envLabel(x.envelope_id);
@@ -866,18 +891,31 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
 
     var p = parseEntry();
     var pv = $('preview');
-    var any = expr || mainText() || photo;
-    var ok = p.amount > 0 || (!!photo && !expr && isNaN(p.amount));
+    var media = photo || voice || rec;
+    var any = expr || mainText() || media;
+    var ok = p.amount > 0 || (!!media && !expr && isNaN(p.amount));
     if (!any) pv.hidden = true;
     else {
       pv.hidden = false;
       pv.className = 'preview' + (ok ? '' : ' bad');
       pv.textContent = !ok ? 'Add an amount: type it first, or use the number pad'
-        : (p.amount > 0 ? 'Saves ' + fmt(p.amount) + ' EGP' : 'Saves the receipt; the amount can be added later') + (photo && p.amount > 0 ? ' with the photo' : '') + (p.note ? ' · ' + p.note : '');
+        : (p.amount > 0 ? 'Saves ' + fmt(p.amount) + ' EGP' : (photo ? 'Saves the receipt; the amount can be added later' : 'Saves the voice note; items get added later')) + (p.amount > 0 && photo ? ' with the photo' : p.amount > 0 && (voice || rec) ? ' with the voice note' : '') + (p.note ? ' · ' + p.note : '');
     }
     $('sendbtn').disabled = sending || !ok;
     $('attach').hidden = !photo;
     if (photo) $('attach-img').src = photo.thumb;
+    $('cambtn').hidden = !!(voice || rec);
+    $('micbtn').hidden = !!(photo || voice || rec);
+    $('recbar').hidden = !(voice || rec);
+    $('rec-dot').hidden = !rec;
+    $('rec-stop').hidden = !rec;
+    $('rec-play').hidden = !voice;
+    if (rec) $('rec-text').textContent = 'Recording ' + mmss((Date.now() - rec.start) / 1000);
+    else if (voice) {
+      $('rec-text').textContent = 'Voice note ' + mmss(voice.secs);
+      $('rec-play').textContent = '';
+      $('rec-play').appendChild(icon(playingId === 'draft' ? 'stop' : 'play', 16));
+    }
   }
 
   function renderTerms(terms) {
@@ -962,8 +1000,9 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     var p = parseEntry();
     var has = p.amount > 0;
     if (sending) return;
-    if (!has && !(photo && !expr && isNaN(p.amount))) { showToast('Add an amount first'); return; }
-    var pic = photo;
+    if (rec) { stopRec(true); return; } // stop recording, then send
+    if (!has && !((photo || voice) && !expr && isNaN(p.amount))) { showToast('Add an amount first'); return; }
+    var pic = photo, vo = voice;
     sending = true;
     updateComposer();
     var r = await sb.from('expenses').insert({
@@ -980,14 +1019,23 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
       if (r2.error) { await sb.from('expenses').delete().eq('id', id); r = r2; }
       else thumbs[id] = pic.thumb;
     }
+    if (!r.error && vo) {
+      var vid = r.data[0].id;
+      var r3 = await sb.from('voices').insert({ expense_id: vid, data: vo.data });
+      if (!r3.error) r3 = await sb.from('expenses').update({ voice_secs: vo.secs }).eq('id', vid);
+      if (r3.error) { await sb.from('expenses').delete().eq('id', vid); r = r3; }
+      else voiceData[vid] = vo.data;
+    }
     sending = false;
     if (r.error) { updateComposer(); showToast('Couldn’t save. Check your connection and try again.'); return; }
     expr = '';
     tags = [];
     photo = null;
+    voice = null;
+    stopPlaying();
     $('entry').value = '';
     updateComposer();
-    showToast(has ? 'Saved ' + fmt(p.amount) + ' EGP' : 'Receipt saved');
+    showToast(has ? 'Saved ' + fmt(p.amount) + ' EGP' : vo ? 'Voice note saved' : 'Receipt saved');
     scrollToEnd = true;
     loadWeek();
   }
@@ -1040,6 +1088,80 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     $('viewer-img').src = r.data.data;
     $('viewer-img').hidden = false;
     $('viewer-wait').hidden = true;
+  }
+
+  /* ---------- voice notes ---------- */
+  function mmss(sec) { sec = Math.max(0, Math.round(Number(sec) || 0)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+  var VOICE_MAX = 180; // seconds
+  async function startRec() {
+    if (rec || voice) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { showToast('Voice notes don’t work in this browser.'); return; }
+    var stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { showToast('Allow the microphone to record a voice note.'); return; }
+    var type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].filter(function (t) { return MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t); })[0] || '';
+    var opts = { audioBitsPerSecond: 32000 };
+    if (type) opts.mimeType = type;
+    var mr;
+    try { mr = new MediaRecorder(stream, opts); } catch (e) { try { mr = new MediaRecorder(stream); } catch (e2) { stream.getTracks().forEach(function (t) { t.stop(); }); showToast('Couldn’t start recording.'); return; } }
+    var r = { mr: mr, chunks: [], start: Date.now(), stream: stream, sendAfter: false, cancelled: false };
+    mr.ondataavailable = function (e) { if (e.data && e.data.size) r.chunks.push(e.data); };
+    mr.onstop = function () { finishRec(r, mr.mimeType || type || 'audio/mp4'); };
+    rec = r;
+    stopPlaying();
+    mr.start();
+    r.timer = setInterval(function () {
+      if (rec !== r) return;
+      if ((Date.now() - r.start) / 1000 >= VOICE_MAX) { stopRec(false); showToast('Voice notes stop at 3 minutes'); }
+      else updateComposer();
+    }, 500);
+    updateComposer();
+  }
+  function stopRec(send) { if (!rec) return; rec.sendAfter = !!send; try { rec.mr.stop(); } catch (e) { finishRec(rec, ''); } }
+  function cancelRec() { if (!rec) return; rec.cancelled = true; try { rec.mr.stop(); } catch (e) { finishRec(rec, ''); } }
+  function finishRec(r, type) {
+    if (r.done) return;
+    r.done = true;
+    clearInterval(r.timer);
+    r.stream.getTracks().forEach(function (t) { t.stop(); });
+    if (rec === r) rec = null;
+    var secs = Math.max(1, Math.round((Date.now() - r.start) / 1000));
+    if (r.cancelled || !r.chunks.length) { if (!r.cancelled) showToast('Nothing was recorded. Try again.'); updateComposer(); return; }
+    var blob = new Blob(r.chunks, { type: (type || 'audio/mp4').split(';')[0] });
+    var fr = new FileReader();
+    fr.onload = function () {
+      var data = String(fr.result || '');
+      if (data.length > 2900000) { showToast('That voice note is too long. Keep it under 3 minutes.'); updateComposer(); return; }
+      voice = { data: data, secs: Math.min(secs, VOICE_MAX) };
+      updateComposer();
+      if (r.sendAfter) sendEntry();
+    };
+    fr.onerror = function () { showToast('Couldn’t save the recording. Try again.'); updateComposer(); };
+    fr.readAsDataURL(blob);
+  }
+  function stopPlaying() {
+    if (player) { try { player.pause(); } catch (e) {} player = null; }
+    if (playingId) { var was = playingId; playingId = null; if (was === 'draft') updateComposer(); else renderChat(); }
+  }
+  function playSrc(id, src) {
+    stopPlaying();
+    var a = new Audio(src);
+    player = a;
+    playingId = id;
+    a.onended = a.onerror = function () { if (player === a) stopPlaying(); };
+    var pr = a.play();
+    if (pr && pr.catch) pr.catch(function () { if (player === a) { stopPlaying(); showToast('Couldn’t play the voice note.'); } });
+    if (id === 'draft') updateComposer(); else renderChat();
+  }
+  async function playVoice(id) {
+    if (playingId === id) { stopPlaying(); return; }
+    if (!voiceData[id]) {
+      showToast('Loading voice note…');
+      var r = await sb.from('voices').select('data').eq('expense_id', id).maybeSingle();
+      if (r.error || !r.data) { showToast('Couldn’t load the voice note.'); return; }
+      voiceData[id] = r.data.data;
+    }
+    playSrc(id, voiceData[id]);
   }
 
   function renderGrid() {
@@ -1159,13 +1281,13 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     var req = ++weekReq;
     var wk = dayKey(startOfWeek(weekOffset));
     var r = await sb.from('expenses')
-      .select('id, envelope_id, amount, note, spent_by, spent_at, has_photo')
+      .select('id, envelope_id, amount, note, spent_by, spent_at, has_photo, voice_secs')
       .eq('week_start', wk)
       .order('spent_at', { ascending: false });
     if (req !== weekReq) return; // a newer load started
     if (r.error) { showToast('Couldn’t load spending. Check your connection.'); return; }
     expenses = (r.data || []).map(function (x) {
-      return { id: x.id, envelope_id: String(x.envelope_id), amount: x.amount == null ? null : Number(x.amount) || 0, note: x.note ? String(x.note) : '', spent_by: x.spent_by, spent_at: x.spent_at, has_photo: !!x.has_photo };
+      return { id: x.id, envelope_id: String(x.envelope_id), amount: x.amount == null ? null : Number(x.amount) || 0, note: x.note ? String(x.note) : '', spent_by: x.spent_by, spent_at: x.spent_at, has_photo: !!x.has_photo, voice_secs: x.voice_secs == null ? null : Number(x.voice_secs) };
     });
     weekLoaded = true;
     render();
@@ -1490,6 +1612,12 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   $('cambtn').addEventListener('click', function () { $('photo-in').click(); });
   $('photo-in').addEventListener('change', function () { var f = this.files && this.files[0]; this.value = ''; pickPhoto(f); });
   $('attach-x').addEventListener('click', function () { photo = null; updateComposer(); });
+  $('micbtn').appendChild(icon('mic', 22));
+  $('micbtn').addEventListener('click', startRec);
+  $('rec-stop').appendChild(icon('stop', 16));
+  $('rec-stop').addEventListener('click', function () { stopRec(false); });
+  $('rec-x').addEventListener('click', function () { if (rec) cancelRec(); else { if (playingId === 'draft') stopPlaying(); voice = null; updateComposer(); } });
+  $('rec-play').addEventListener('click', function () { if (playingId === 'draft') stopPlaying(); else if (voice) playSrc('draft', voice.data); });
   $('viewer').addEventListener('click', function () { $('viewer').hidden = true; $('viewer-img').src = ''; });
   $('chat-prev').addEventListener('click', function () { scrollToEnd = true; changeWeek(-1); });
   $('chat-next').addEventListener('click', function () { scrollToEnd = true; changeWeek(1); });
