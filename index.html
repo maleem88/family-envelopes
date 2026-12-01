@@ -154,6 +154,30 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
 .chat-sum b { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .chat-sum b.over { color: var(--warn); }
 .chat-sum span { font-size: 14px; font-weight: 600; color: var(--muted); }
+.pills { display: flex; gap: 8px; }
+.plan-note { margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--accent-soft); font-size: 14px; line-height: 1.5; }
+.pdays { display: flex; flex-direction: column; gap: 10px; }
+.pday { display: flex; flex-direction: column; gap: 4px; padding: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; }
+.pday .dh { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.pday .dh .today { color: var(--accent); }
+.pday .lunch { font-size: 18px; font-weight: 700; line-height: 1.4; }
+.pday .det { font-size: 14px; color: var(--muted); line-height: 1.45; }
+.pday.past { opacity: .45; }
+.pday.now { border-color: var(--accent); }
+.shop { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+.shop h3 { margin: 0; padding: 12px 14px 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.shop h3 ~ h3 { border-top: 1px solid var(--line); padding-top: 14px; }
+.sitem { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 14px; border: none; background: transparent; color: var(--fg); font: inherit; text-align: start; cursor: pointer; }
+.sitem .box { width: 24px; height: 24px; flex-shrink: 0; border-radius: 7px; border: 2px solid var(--line); display: grid; place-items: center; color: var(--on-primary); }
+.sitem.done .box { background: var(--accent); border-color: var(--accent); }
+.sitem .sx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sitem .sn { font-size: 16px; font-weight: 600; }
+.sitem .sq { font-weight: 500; color: var(--muted); }
+.sitem .so { font-size: 12px; color: var(--muted); }
+.sitem .sc { font-weight: 600; font-variant-numeric: tabular-nums; }
+.sitem.done .sn, .sitem.done .sc { text-decoration: line-through; color: var(--muted); }
+.planreq { height: 48px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--accent); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+.planreq:disabled { color: var(--muted); cursor: default; }
 .pillbtn { height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font-size: 14px; font-weight: 600; color: var(--accent); cursor: pointer; }
 .msgs { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; padding-top: 12px; padding-bottom: var(--composer-h, 120px); }
 .day { align-self: center; font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 0 2px; }
@@ -278,7 +302,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
       </div>
       <div class="chat-sum">
         <div><b id="chat-left">0</b> <span>EGP left</span></div>
-        <button class="pillbtn" id="to-envelopes" type="button">Envelopes</button>
+        <div class="pills"><button class="pillbtn" id="to-plan" type="button">Plan</button><button class="pillbtn" id="to-envelopes" type="button">Envelopes</button></div>
       </div>
       <div class="bar" id="chat-bar"><span style="width:0%"></span></div>
     </div>
@@ -369,6 +393,22 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   <div class="foot"><span id="signed-as"></span><button class="linkbtn" id="signout" type="button">Sign out</button><span id="app-version">· Version</span></div>
 </div>
 
+<!-- Rest of the week: lunch + shopping plan (written by Claude) -->
+<div class="app" id="plan" hidden>
+  <div><button class="textbtn" id="plan-back" type="button">‹ Entries</button></div>
+  <section class="summary" aria-label="Plan summary">
+    <div class="big"><b id="plan-left">–</b><span>EGP food left</span></div>
+    <p id="plan-sub">Loading the plan…</p>
+  </section>
+  <p class="plan-note" id="plan-summary" dir="auto" hidden></p>
+  <h2 class="section-title">Lunch</h2>
+  <div class="pdays" id="plan-days"></div>
+  <h2 class="section-title" id="plan-shop-title">Shopping list</h2>
+  <div class="shop" id="plan-items"></div>
+  <button class="planreq" id="plan-req" type="button">Ask for a new plan</button>
+  <div class="foot"><span id="plan-updated"></span></div>
+</div>
+
 <!-- Add spending -->
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-name" hidden>
   <div class="sheet-inner">
@@ -436,13 +476,14 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     camera: '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.5-2h5L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.5" r="3.5"/>',
     mic: '<rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/>',
     play: '<path d="M8 5.5l10.5 6.5L8 18.5z" fill="currentColor"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/>',
     dot: '<circle cx="12" cy="12" r="4"/>',
     trash: '<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>'
   };
   var WIDE = { food: true };
   var WEEK_STARTS_ON = 6; // Saturday
-  var APP_VERSION = '4.9'; // keep in step with version.json
+  var APP_VERSION = '5.0'; // keep in step with version.json
 
   var $ = function (id) { return document.getElementById(id); };
   var sb = null;
@@ -510,6 +551,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     $('notice').hidden = name !== 'notice';
     $('main').hidden = name !== 'main';
     $('chat').hidden = name !== 'chat';
+    $('plan').hidden = name !== 'plan';
     document.body.classList.toggle('chatting', name === 'chat');
     if (name === 'chat') { scrollToEnd = true; renderChat(); }
     else { window.scrollTo(0, 0); }
@@ -1090,6 +1132,114 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     $('viewer-wait').hidden = true;
   }
 
+  /* ---------- rest-of-week plan ---------- */
+  var plan = null, planReq = 0, PLAN_KEY = 'fe-plan-v1';
+  try { plan = JSON.parse(localStorage.getItem(PLAN_KEY) || 'null'); } catch (e) {}
+  async function loadPlan() {
+    var req = ++planReq;
+    var res = await Promise.all([
+      sb.from('plan_meta').select('*').eq('id', 1).maybeSingle(),
+      sb.from('plan_days').select('*').order('day'),
+      sb.from('plan_items').select('*').order('sort')
+    ]);
+    if (req !== planReq) return;
+    if (res[0].error || res[1].error || res[2].error) { if (!$('plan').hidden) showToast('Couldn’t load the plan. Check your connection.'); return; }
+    plan = { meta: res[0].data, days: res[1].data || [], items: res[2].data || [] };
+    try { localStorage.setItem(PLAN_KEY, JSON.stringify(plan)); } catch (e) {}
+    renderPlan();
+  }
+  function renderPlan() {
+    var daysBox = $('plan-days'), itemsBox = $('plan-items');
+    daysBox.textContent = '';
+    itemsBox.textContent = '';
+    if (!plan || !plan.meta) {
+      $('plan-left').textContent = '–';
+      $('plan-sub').textContent = plan ? 'No plan yet. Ask for one below.' : 'Loading the plan…';
+      $('plan-summary').hidden = true;
+      $('plan-shop-title').textContent = 'Shopping list';
+      itemsBox.hidden = true;
+      renderPlanReq();
+      return;
+    }
+    var m = plan.meta, today = dayKey(new Date());
+    var current = m.week_start === dayKey(startOfWeek(0));
+    $('plan-left').textContent = m.budget_left == null ? '–' : fmt(m.budget_left);
+    var left = plan.days.filter(function (d) { return d.day >= today; });
+    var toBuy = plan.items.filter(function (i) { return !i.done; });
+    var buyCost = toBuy.reduce(function (a, i) { return a + (Number(i.cost) || 0); }, 0);
+    $('plan-sub').textContent = !current ? 'This plan is from last week. Ask for a new one below.'
+      : left.length + (left.length === 1 ? ' lunch' : ' lunches') + ' left · ' + (toBuy.length ? fmt(buyCost) + ' EGP still to buy' : 'everything bought');
+    $('plan-summary').hidden = !m.summary;
+    $('plan-summary').textContent = m.summary || '';
+    plan.days.forEach(function (d) {
+      var past = d.day < today, isToday = d.day === today;
+      var c = el('div', 'pday' + (past ? ' past' : '') + (isToday ? ' now' : ''));
+      var dt = new Date(d.day + 'T12:00:00');
+      var dh = el('div', 'dh');
+      var lbl = el('span', isToday ? 'today' : null, (isToday ? 'Today · ' : '') + dt.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }));
+      dh.appendChild(lbl);
+      if (d.cost != null) dh.appendChild(el('span', null, '~' + fmt(d.cost) + ' EGP'));
+      c.appendChild(dh);
+      var l = el('div', 'lunch', d.lunch); l.dir = 'auto'; c.appendChild(l);
+      if (d.details) { var de = el('div', 'det', d.details); de.dir = 'auto'; c.appendChild(de); }
+      daysBox.appendChild(c);
+    });
+    if (!plan.days.length) daysBox.appendChild(el('div', 'empty', 'No lunches planned.'));
+    var total = plan.items.reduce(function (a, i) { return a + (Number(i.cost) || 0); }, 0);
+    $('plan-shop-title').textContent = 'Shopping list · ~' + fmt(total) + ' EGP';
+    itemsBox.hidden = !plan.items.length;
+    var lastSec = null;
+    plan.items.forEach(function (it) {
+      if (it.section !== lastSec) { itemsBox.appendChild(el('h3', null, it.section)); lastSec = it.section; }
+      var b = el('button', 'sitem' + (it.done ? ' done' : ''));
+      b.type = 'button';
+      b.setAttribute('aria-pressed', it.done ? 'true' : 'false');
+      var box = el('span', 'box');
+      if (it.done) { var ck = icon('check', 16); ck.setAttribute('stroke-width', '3'); box.appendChild(ck); }
+      b.appendChild(box);
+      var sx = el('span', 'sx');
+      var sn = el('span', 'sn', it.name); sn.dir = 'auto';
+      if (it.qty) { sn.appendChild(document.createTextNode(' ')); sn.appendChild(el('span', 'sq', it.qty)); }
+      sx.appendChild(sn);
+      var sub = it.done ? 'Bought' + (it.done_by && members[it.done_by] ? ' · ' + (it.done_by === myId ? 'you' : members[it.done_by]) : '') : (it.note || '');
+      if (sub) { var so = el('span', 'so', sub); so.dir = 'auto'; sx.appendChild(so); }
+      b.appendChild(sx);
+      if (it.cost != null) b.appendChild(el('span', 'sc', fmt(it.cost)));
+      b.addEventListener('click', function () { toggleItem(it); });
+      itemsBox.appendChild(b);
+    });
+    var up = new Date(m.updated_at);
+    $('plan-updated').textContent = isNaN(up) ? '' : 'Plan by Claude · ' + up.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ', ' + up.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    renderPlanReq();
+  }
+  function planRequested() {
+    var m = plan && plan.meta;
+    return !!(m && m.requested_at && (!m.updated_at || new Date(m.requested_at) > new Date(m.updated_at)));
+  }
+  function renderPlanReq() {
+    var b = $('plan-req');
+    var on = planRequested();
+    b.disabled = on || !plan || !plan.meta;
+    b.textContent = on ? 'New plan requested · ready by 8 am' : 'Ask for a new plan';
+  }
+  async function toggleItem(it) {
+    var done = !it.done;
+    it.done = done; it.done_by = done ? myId : null; it.done_at = done ? new Date().toISOString() : null;
+    renderPlan();
+    var r = await sb.from('plan_items').update({ done: it.done, done_by: it.done_by, done_at: it.done_at }).eq('id', it.id).select('id');
+    if (r.error || !r.data || !r.data.length) { it.done = !done; renderPlan(); showToast('Couldn’t save. Try again.'); return; }
+    try { localStorage.setItem(PLAN_KEY, JSON.stringify(plan)); } catch (e) {}
+  }
+  async function requestPlan() {
+    if (!plan || !plan.meta || planRequested()) return;
+    var now = new Date().toISOString();
+    var r = await sb.from('plan_meta').update({ requested_at: now, requested_by: myId }).eq('id', 1).select('id');
+    if (r.error || !r.data || !r.data.length) { showToast('Couldn’t send the request. Try again.'); return; }
+    plan.meta.requested_at = now;
+    renderPlanReq();
+    showToast('Asked for a new plan');
+  }
+
   /* ---------- voice notes ---------- */
   function mmss(sec) { sec = Math.max(0, Math.round(Number(sec) || 0)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
   var VOICE_MAX = 180; // seconds
@@ -1274,7 +1424,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
       localStorage.setItem(CACHE_KEY, JSON.stringify({ uid: myId, week: dayKey(startOfWeek(0)), members: members, envList: envList, expenses: expenses }));
     } catch (e) {}
   }
-  function clearCache() { try { localStorage.removeItem(CACHE_KEY); } catch (e) {} }
+  function clearCache() { try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem(PLAN_KEY); } catch (e) {} plan = null; }
   function showCache() {
     var c = null;
     try { c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch (e) {}
@@ -1335,6 +1485,9 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     if (channel) return;
     channel = sb.channel('expenses-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' }, function () { loadWeek(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_meta' }, function () { if (!$('plan').hidden) loadPlan(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_days' }, function () { if (!$('plan').hidden) loadPlan(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_items' }, function () { if (!$('plan').hidden) loadPlan(); })
       .subscribe();
   }
 
@@ -1590,6 +1743,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   // iPhone pauses the live connection in the background, so refresh when the app comes back.
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible' && myId && (!$('main').hidden || !$('chat').hidden)) loadWeek();
+    if (document.visibilityState === 'visible' && myId && !$('plan').hidden) loadPlan();
   });
 
   /* ---------- updates: phones keep an old copy, so check for a newer one ---------- */
@@ -1655,6 +1809,9 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   $('chat-next').addEventListener('click', function () { scrollToEnd = true; changeWeek(1); });
   $('to-envelopes').addEventListener('click', function () { showView('main'); });
   $('to-chat').addEventListener('click', function () { showView('chat'); });
+  $('to-plan').addEventListener('click', function () { showView('plan'); renderPlan(); loadPlan(); });
+  $('plan-back').addEventListener('click', function () { showView('chat'); });
+  $('plan-req').addEventListener('click', requestPlan);
   updateComposer();
 
   // Keep the list clear of the composer, and keep the composer above the iPhone keyboard.
