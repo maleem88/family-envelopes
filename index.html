@@ -81,6 +81,17 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .amt b { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .amt b.over { color: var(--warn); }
 .amt span { font-size: 12px; color: var(--muted); }
+.card .why { font-size: 12px; line-height: 1.4; color: var(--accent); }
+.coming { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+.crow { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.crow + .crow { border-top: 1px solid var(--line); }
+.crow .cx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.crow .cn { font-size: 15px; font-weight: 600; }
+.crow .co { font-size: 12px; color: var(--muted); }
+.crow .cc { font-weight: 600; font-variant-numeric: tabular-nums; }
+.crow.free { background: var(--accent-soft); }
+.crow.free .cn, .crow.free .cc { font-size: 17px; font-weight: 700; }
+.crow.free .cc.over { color: var(--warn); }
 .last { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .empty { grid-column: span 2; padding: 28px 18px; text-align: center; background: var(--card); border: 1px dashed var(--line); border-radius: 18px; color: var(--muted); line-height: 1.5; }
 
@@ -401,6 +412,8 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     <p id="plan-sub">Loading the plan…</p>
   </section>
   <p class="plan-note" id="plan-summary" dir="auto" hidden></p>
+  <h2 class="section-title">Coming up before Friday</h2>
+  <div class="coming" id="plan-coming"></div>
   <h2 class="section-title">Lunch</h2>
   <div class="pdays" id="plan-days"></div>
   <h2 class="section-title" id="plan-shop-title">Shopping list</h2>
@@ -483,7 +496,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   };
   var WIDE = { food: true };
   var WEEK_STARTS_ON = 6; // Saturday
-  var APP_VERSION = '5.0'; // keep in step with version.json
+  var APP_VERSION = '5.1'; // keep in step with version.json
 
   var $ = function (id) { return document.getElementById(id); };
   var sb = null;
@@ -533,6 +546,11 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   function envById(id) {
     for (var i = 0; i < envList.length; i++) if (envList[i].id === id) return envList[i];
     return null;
+  }
+  var weekBudgets = {}; // envelope_id -> { budget, reason } for the week on screen (money moved by Claude)
+  function budgetOf(env) {
+    var w = weekBudgets[env.id];
+    return w ? Number(w.budget) || 0 : Number(env.weekly) || 0;
   }
   function spentFor(id) {
     var s = 0;
@@ -596,7 +614,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   function renderChat() {
     if ($('chat').hidden) return;
     var totalBudget = 0, totalSpent = 0;
-    envList.forEach(function (e) { totalBudget += Number(e.weekly) || 0; });
+    envList.forEach(function (e) { totalBudget += budgetOf(e); });
     expenses.forEach(function (x) { totalSpent += Number(x.amount) || 0; });
     var left = totalBudget - totalSpent;
     var cl = $('chat-left');
@@ -1140,11 +1158,12 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     var res = await Promise.all([
       sb.from('plan_meta').select('*').eq('id', 1).maybeSingle(),
       sb.from('plan_days').select('*').order('day'),
-      sb.from('plan_items').select('*').order('sort')
+      sb.from('plan_items').select('*').order('sort'),
+      sb.from('plan_estimates').select('*').order('sort')
     ]);
     if (req !== planReq) return;
     if (res[0].error || res[1].error || res[2].error) { if (!$('plan').hidden) showToast('Couldn’t load the plan. Check your connection.'); return; }
-    plan = { meta: res[0].data, days: res[1].data || [], items: res[2].data || [] };
+    plan = { meta: res[0].data, days: res[1].data || [], items: res[2].data || [], estimates: res[3].error ? [] : (res[3].data || []) };
     try { localStorage.setItem(PLAN_KEY, JSON.stringify(plan)); } catch (e) {}
     renderPlan();
   }
@@ -1208,9 +1227,40 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
       b.addEventListener('click', function () { toggleItem(it); });
       itemsBox.appendChild(b);
     });
+    renderComing(current, buyCost);
     var up = new Date(m.updated_at);
     $('plan-updated').textContent = isNaN(up) ? '' : 'Plan by Claude · ' + up.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ', ' + up.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
     renderPlanReq();
+  }
+  function renderComing(current, buyCost) {
+    var box = $('plan-coming');
+    box.textContent = '';
+    function row(name, note, amount, cls) {
+      var r = el('div', 'crow' + (cls ? ' ' + cls : ''));
+      var cx = el('span', 'cx');
+      var n = el('span', 'cn', name); n.dir = 'auto'; cx.appendChild(n);
+      if (note) { var o = el('span', 'co', note); o.dir = 'auto'; cx.appendChild(o); }
+      r.appendChild(cx);
+      r.appendChild(el('span', 'cc' + (amount < 0 ? ' over' : ''), signed(amount)));
+      box.appendChild(r);
+    }
+    var expected = 0;
+    if (current) { row('Food', 'Shopping list, not ticked yet', buyCost); expected += buyCost; }
+    (plan.estimates || []).forEach(function (e) {
+      if (e.envelope_id === 'food') return;
+      var env = envById(e.envelope_id);
+      row(env ? String(env.name) : e.envelope_id, e.note || '', Number(e.amount) || 0);
+      expected += Number(e.amount) || 0;
+    });
+    // Money left this week across all envelopes, only when this week's entries are on hand.
+    if (current && weekOffset === 0 && weekLoaded) {
+      var budget = 0, spent = 0;
+      envList.forEach(function (e) { budget += budgetOf(e); });
+      expenses.forEach(function (x) { spent += Number(x.amount) || 0; });
+      var free = budget - spent - expected;
+      row('Really free', fmt(budget - spent) + ' left this week − ' + fmt(expected) + ' expected', free, 'free');
+    }
+    box.hidden = !box.childNodes.length;
   }
   function planRequested() {
     var m = plan && plan.meta;
@@ -1324,7 +1374,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
       grid.appendChild(el('div', 'empty', 'No envelopes yet. Run the database setup in Supabase to add them.'));
     } else {
       envList.forEach(function (env) {
-        var budget = Number(env.weekly) || 0;
+        var budget = budgetOf(env);
         var spent = spentFor(env.id);
         var left = budget - spent;
         totalBudget += budget;
@@ -1350,9 +1400,11 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
           amt.appendChild(el('span', null, 'spent · no set budget'));
         } else {
           amt.appendChild(el('b', left < 0 ? 'over' : null, signed(left)));
-          amt.appendChild(el('span', null, 'left of ' + fmt(budget)));
+          amt.appendChild(el('span', null, 'left of ' + fmt(budget) + (budget !== (Number(env.weekly) || 0) ? ' (usually ' + fmt(env.weekly) + ')' : '')));
         }
         b.appendChild(amt);
+        var wb = weekBudgets[env.id];
+        if (wb && wb.reason) { var why = el('span', 'why', wb.reason); why.dir = 'auto'; b.appendChild(why); }
 
         if (!open) {
           var bar = el('span', 'bar' + (left < budget * 0.2 ? ' warn' : ''));
@@ -1421,7 +1473,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   function saveCache() {
     if (!myId || weekOffset !== 0 || !weekLoaded) return;
     try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ uid: myId, week: dayKey(startOfWeek(0)), members: members, envList: envList, expenses: expenses }));
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ uid: myId, week: dayKey(startOfWeek(0)), members: members, envList: envList, expenses: expenses, weekBudgets: weekBudgets }));
     } catch (e) {}
   }
   function clearCache() { try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem(PLAN_KEY); } catch (e) {} plan = null; }
@@ -1432,7 +1484,9 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     myId = c.uid;
     members = c.members;
     envList = c.envList;
-    expenses = c.week === dayKey(startOfWeek(0)) ? c.expenses : []; // a new week starts empty
+    var same = c.week === dayKey(startOfWeek(0));
+    expenses = same ? c.expenses : []; // a new week starts empty
+    weekBudgets = same && c.weekBudgets ? c.weekBudgets : {};
     weekLoaded = true;
     showingCache = true;
     $('signed-as').textContent = 'Signed in as ' + (members[myId] || 'you');
@@ -1455,13 +1509,17 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   async function loadWeek() {
     var req = ++weekReq;
     var wk = dayKey(startOfWeek(weekOffset));
+    var wbP = sb.from('week_budgets').select('envelope_id, budget, reason').eq('week_start', wk);
     var r = await sb.from('expenses')
       .select('id, envelope_id, amount, note, spent_by, spent_at, has_photo, voice_secs')
       .eq('week_start', wk)
       .order('spent_at', { ascending: false });
+    var wbr = await wbP;
     if (householdP) { try { await householdP; } catch (e) {} }
     if (req !== weekReq) return; // a newer load started
     if (r.error) { showToast('Couldn’t load spending. Check your connection.'); return; }
+    weekBudgets = {};
+    if (!wbr.error) (wbr.data || []).forEach(function (w) { weekBudgets[w.envelope_id] = { budget: w.budget, reason: w.reason || '' }; });
     expenses = (r.data || []).map(function (x) {
       return { id: x.id, envelope_id: String(x.envelope_id), amount: x.amount == null ? null : Number(x.amount) || 0, note: x.note ? String(x.note) : '', spent_by: x.spent_by, spent_at: x.spent_at, has_photo: !!x.has_photo, voice_secs: x.voice_secs == null ? null : Number(x.voice_secs) };
     });
@@ -1476,6 +1534,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     weekOffset += delta;
     if (weekOffset > 0) weekOffset = 0;
     weekLoaded = false;
+    weekBudgets = {};
     pendingDelete = null;
     render();
     loadWeek();
@@ -1485,6 +1544,8 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     if (channel) return;
     channel = sb.channel('expenses-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' }, function () { loadWeek(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'week_budgets' }, function () { loadWeek(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_estimates' }, function () { if (!$('plan').hidden) loadPlan(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_meta' }, function () { if (!$('plan').hidden) loadPlan(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_days' }, function () { if (!$('plan').hidden) loadPlan(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_items' }, function () { if (!$('plan').hidden) loadPlan(); })
@@ -1643,7 +1704,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   function updateSheet() {
     var env = envById(sel);
     if (!env) return;
-    var budget = Number(env.weekly) || 0;
+    var budget = budgetOf(env);
     var open = budget <= 0;
     var left = budget - spentFor(env.id);
     var n = parseFloat(amount) || 0;
