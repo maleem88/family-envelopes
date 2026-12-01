@@ -12,13 +12,13 @@
 <meta name="theme-color" content="#151614" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="preconnect" href="https://ikwsqcboquknacmsvfzi.supabase.co" crossorigin>
 <style>
 :root {
   --bg: #F5F3EF; --card: #FFFFFF; --line: #E6E2DA; --track: #ECE8E1;
   --fg: #171717; --muted: #5F5E5A; --accent: #2F5D50; --accent-soft: #E9F0ED;
   --warn: #B54708; --key: #FFFFFF; --primary: #171717; --on-primary: #FFFFFF;
-  --font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -413,7 +413,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   <button type="button" id="update-btn">Update</button>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<script src="vendor/supabase-2.49.4.min.js"></script>
 <script src="config.js"></script>
 <script>
 (function () {
@@ -442,7 +442,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   };
   var WIDE = { food: true };
   var WEEK_STARTS_ON = 6; // Saturday
-  var APP_VERSION = '4.8'; // keep in step with version.json
+  var APP_VERSION = '4.9'; // keep in step with version.json
 
   var $ = function (id) { return document.getElementById(id); };
   var sb = null;
@@ -1265,6 +1265,31 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   }
 
   /* ---------- data ---------- */
+  // The phone keeps a copy of the last loaded week, so the app shows it at once on open
+  // and swaps in fresh data when it arrives.
+  var CACHE_KEY = 'fe-cache-v1', showingCache = false, householdP = null;
+  function saveCache() {
+    if (!myId || weekOffset !== 0 || !weekLoaded) return;
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ uid: myId, week: dayKey(startOfWeek(0)), members: members, envList: envList, expenses: expenses }));
+    } catch (e) {}
+  }
+  function clearCache() { try { localStorage.removeItem(CACHE_KEY); } catch (e) {} }
+  function showCache() {
+    var c = null;
+    try { c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch (e) {}
+    if (!c || !c.uid || !c.members || !c.members[c.uid] || !Array.isArray(c.envList) || !Array.isArray(c.expenses)) return;
+    myId = c.uid;
+    members = c.members;
+    envList = c.envList;
+    expenses = c.week === dayKey(startOfWeek(0)) ? c.expenses : []; // a new week starts empty
+    weekLoaded = true;
+    showingCache = true;
+    $('signed-as').textContent = 'Signed in as ' + (members[myId] || 'you');
+    showView('chat');
+    render();
+  }
+
   async function loadHousehold() {
     var res = await Promise.all([
       sb.from('members').select('user_id, display_name'),
@@ -1284,6 +1309,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
       .select('id, envelope_id, amount, note, spent_by, spent_at, has_photo, voice_secs')
       .eq('week_start', wk)
       .order('spent_at', { ascending: false });
+    if (householdP) { try { await householdP; } catch (e) {} }
     if (req !== weekReq) return; // a newer load started
     if (r.error) { showToast('Couldn’t load spending. Check your connection.'); return; }
     expenses = (r.data || []).map(function (x) {
@@ -1291,6 +1317,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     });
     weekLoaded = true;
     render();
+    saveCache();
     if (sel) updateSheet();
     loadThumbs();
   }
@@ -1315,25 +1342,30 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     var uid = session && session.user ? session.user.id : null;
     if (uid === loadedFor && uid) return;
     loadedFor = uid;
+    var cached = showingCache && myId === uid;
+    showingCache = false;
     myId = uid;
     if (!uid) {
       if (channel) { sb.removeChannel(channel); channel = null; }
+      clearCache();
       showView('signin');
       return;
     }
-    notice('Loading…', false);
+    if (!cached) { weekLoaded = false; notice('Loading…', false); }
+    // Household and this week's entries load at the same time.
+    householdP = loadHousehold();
+    loadWeek();
     try {
-      var ok = await loadHousehold();
-      if (!ok) { notice('This account isn’t part of the household yet. Ask Mohamed to add it in Supabase.', true); return; }
+      var ok = await householdP;
+      if (!ok) { clearCache(); notice('This account isn’t part of the household yet. Ask Mohamed to add it in Supabase.', true); return; }
     } catch (e) {
+      if (cached) { showToast('Couldn’t reach the database. Showing the last saved copy.'); return; }
       notice('Couldn’t reach the database. Check your connection and reopen the app.', true);
       return;
-    }
+    } finally { householdP = null; }
     $('signed-as').textContent = 'Signed in as ' + (members[myId] || session.user.email || 'you');
-    showView('chat');
-    weekLoaded = false;
+    if (!cached) showView('chat');
     render();
-    loadWeek();
     subscribeLive();
   }
 
@@ -1648,6 +1680,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     return;
   }
   sb = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
+  showCache();
   sb.auth.getSession().then(function (r) { onSession(r.data.session); });
   sb.auth.onAuthStateChange(function (_event, session) { setTimeout(function () { onSession(session); }, 0); });
 })();
