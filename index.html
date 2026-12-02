@@ -187,6 +187,30 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
 .sitem .so { font-size: 12px; color: var(--muted); }
 .sitem .sc { font-weight: 600; font-variant-numeric: tabular-nums; }
 .sitem.done .sn, .sitem.done .sc { text-decoration: line-through; color: var(--muted); }
+.pcar { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: -2px; }
+.pcar::-webkit-scrollbar { display: none; }
+.popt { flex: 0 0 100%; scroll-snap-align: center; display: flex; flex-direction: column; gap: 6px; padding-inline: 2px; min-width: 0; }
+.pchips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.pchip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; }
+.pdots { display: flex; justify-content: center; gap: 6px; padding-top: 4px; }
+.pdots i { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.pdots i.chosen { box-shadow: 0 0 0 1.5px var(--accent); }
+.pdots i.on { background: var(--fg); }
+.pacts { display: flex; gap: 8px; padding-top: 6px; }
+.pbtn { flex: 1; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.pbtn.main { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.pbtn:disabled { color: var(--muted); cursor: default; }
+.pday.past .pbtn { opacity: 1; }
+.sitem.pressing { background: var(--track); }
+.sitem.addrow { color: var(--accent); font-weight: 600; border-top: 1px solid var(--line); }
+.sitem.addrow svg { margin-inline: 3px; }
+.home { display: flex; flex-wrap: wrap; gap: 6px; }
+.hpill { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--fg); font: inherit; font-size: 14px; cursor: pointer; }
+.hpill svg { color: var(--muted); }
+.hhead { display: flex; justify-content: space-between; align-items: baseline; }
+.hhead button { border: none; background: transparent; color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 6px 0; }
+.field select { height: 48px; padding: 0 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--fg); font: inherit; font-size: 16px; width: 100%; }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .planreq { height: 48px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--accent); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
 .planreq:disabled { color: var(--muted); cursor: default; }
 .pillbtn { height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font-size: 14px; font-weight: 600; color: var(--accent); cursor: pointer; }
@@ -418,8 +442,32 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   <div class="pdays" id="plan-days"></div>
   <h2 class="section-title" id="plan-shop-title">Shopping list</h2>
   <div class="shop" id="plan-items"></div>
+  <div class="hhead"><h2 class="section-title">At home</h2><button type="button" id="home-add">+ Add</button></div>
+  <div class="home" id="plan-home"></div>
   <button class="planreq" id="plan-req" type="button">Ask for a new plan</button>
   <div class="foot"><span id="plan-updated"></span></div>
+</div>
+
+<!-- Shopping item / At home sheet -->
+<div class="menu-back" id="isheet" hidden>
+  <div class="menu" role="dialog" aria-modal="true" aria-labelledby="is-title">
+    <div class="menu-head"><b id="is-title">Edit item</b></div>
+    <div class="menu-form">
+      <div class="field"><label for="is-name">Item</label><input id="is-name" type="text" maxlength="80" autocomplete="off" dir="auto"></div>
+      <div class="field-row">
+        <div class="field"><label for="is-qty">Quantity</label><input id="is-qty" type="text" maxlength="40" autocomplete="off" dir="auto"></div>
+        <div class="field" id="is-cost-f"><label for="is-cost">Price (EGP)</label><input id="is-cost" type="text" inputmode="decimal" autocomplete="off"></div>
+      </div>
+      <div class="field" id="is-sec-f"><label for="is-section">Section</label><select id="is-section"></select></div>
+      <div class="error" id="is-error" role="alert"></div>
+      <button class="primary" type="button" id="is-save">Save</button>
+    </div>
+    <div class="menu-list" id="is-actions">
+      <button type="button" id="is-have">We have it at home</button>
+      <button type="button" id="is-del" class="danger">Remove from list</button>
+    </div>
+    <button class="menu-cancel" type="button" id="is-cancel">Cancel</button>
+  </div>
 </div>
 
 <!-- Add spending -->
@@ -490,13 +538,15 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     mic: '<rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/>',
     play: '<path d="M8 5.5l10.5 6.5L8 18.5z" fill="currentColor"/>',
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
     stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/>',
     dot: '<circle cx="12" cy="12" r="4"/>',
     trash: '<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>'
   };
   var WIDE = { food: true };
   var WEEK_STARTS_ON = 6; // Saturday
-  var APP_VERSION = '5.1'; // keep in step with version.json
+  var APP_VERSION = '5.2'; // keep in step with version.json
 
   var $ = function (id) { return document.getElementById(id); };
   var sb = null;
@@ -1151,86 +1201,313 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   }
 
   /* ---------- rest-of-week plan ---------- */
-  var plan = null, planReq = 0, PLAN_KEY = 'fe-plan-v1';
+  var plan = null, planReq = 0, PLAN_KEY = 'fe-plan-v2', SECTIONS = ['Butcher', 'Vegetables', 'Dairy and eggs', 'Pantry', 'Bread', 'Other'];
+  var editItem = null, sheetMode = null, planBusy = false;
   try { plan = JSON.parse(localStorage.getItem(PLAN_KEY) || 'null'); } catch (e) {}
+  function savePlanCache() { try { localStorage.setItem(PLAN_KEY, JSON.stringify(plan)); } catch (e) {} }
   async function loadPlan() {
     var req = ++planReq;
     var res = await Promise.all([
       sb.from('plan_meta').select('*').eq('id', 1).maybeSingle(),
       sb.from('plan_days').select('*').order('day'),
       sb.from('plan_items').select('*').order('sort'),
-      sb.from('plan_estimates').select('*').order('sort')
+      sb.from('plan_estimates').select('*').order('sort'),
+      sb.from('plan_options').select('*').order('idx'),
+      sb.from('pantry').select('*').order('created_at')
     ]);
     if (req !== planReq) return;
     if (res[0].error || res[1].error || res[2].error) { if (!$('plan').hidden) showToast('Couldn’t load the plan. Check your connection.'); return; }
-    plan = { meta: res[0].data, days: res[1].data || [], items: res[2].data || [], estimates: res[3].error ? [] : (res[3].data || []) };
-    try { localStorage.setItem(PLAN_KEY, JSON.stringify(plan)); } catch (e) {}
+    plan = { meta: res[0].data, days: res[1].data || [], items: res[2].data || [], estimates: res[3].error ? [] : (res[3].data || []),
+      options: res[4].error ? [] : (res[4].data || []), pantry: res[5].error ? [] : (res[5].data || []) };
+    savePlanCache();
     renderPlan();
   }
+  function optionsFor(day) { return (plan.options || []).filter(function (o) { return o.day === day; }).sort(function (a, b) { return a.idx - b.idx; }); }
+  function chosenOption(d) { var os = optionsFor(d.day); return os.filter(function (o) { return o.idx === d.chosen; })[0] || os[0] || null; }
+  // The list shows shared/added items plus the ingredients of each day's chosen option.
+  function visibleItems() {
+    var chosen = {};
+    plan.days.forEach(function (d) { var o = chosenOption(d); if (o) chosen[o.id] = true; });
+    return plan.items.filter(function (i) { return !i.have && (!i.option_id || chosen[i.option_id]); });
+  }
+  function holdable(b, onTap, onHold) {
+    var t = null, start = null, held = false;
+    function cancel() { clearTimeout(t); t = null; start = null; b.classList.remove('pressing'); }
+    b.addEventListener('pointerdown', function (ev) {
+      if (ev.button) return;
+      held = false; start = { x: ev.clientX, y: ev.clientY }; b.classList.add('pressing');
+      t = setTimeout(function () { cancel(); held = true; try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {} onHold(); }, 450);
+    });
+    b.addEventListener('pointermove', function (ev) { if (start && Math.abs(ev.clientX - start.x) + Math.abs(ev.clientY - start.y) > 10) cancel(); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { b.addEventListener(n, cancel); });
+    b.addEventListener('contextmenu', function (ev) { ev.preventDefault(); cancel(); if (!held) { held = true; onHold(); } });
+    b.addEventListener('click', function (ev) { if (held) { held = false; return; } if (ev.detail === 0) { onHold(); return; } onTap(); });
+  }
   function renderPlan() {
-    var daysBox = $('plan-days'), itemsBox = $('plan-items');
-    daysBox.textContent = '';
-    itemsBox.textContent = '';
+    var daysBox = $('plan-days'), itemsBox = $('plan-items'), homeBox = $('plan-home');
+    daysBox.textContent = ''; itemsBox.textContent = ''; homeBox.textContent = '';
     if (!plan || !plan.meta) {
       $('plan-left').textContent = '–';
       $('plan-sub').textContent = plan ? 'No plan yet. Ask for one below.' : 'Loading the plan…';
       $('plan-summary').hidden = true;
+      $('plan-coming').hidden = true;
       $('plan-shop-title').textContent = 'Shopping list';
-      itemsBox.hidden = true;
       renderPlanReq();
       return;
     }
+    plan.options = plan.options || []; plan.pantry = plan.pantry || [];
     var m = plan.meta, today = dayKey(new Date());
     var current = m.week_start === dayKey(startOfWeek(0));
-    $('plan-left').textContent = m.budget_left == null ? '–' : fmt(m.budget_left);
-    var left = plan.days.filter(function (d) { return d.day >= today; });
-    var toBuy = plan.items.filter(function (i) { return !i.done; });
+    var items = visibleItems();
+    var toBuy = items.filter(function (i) { return !i.done; });
     var buyCost = toBuy.reduce(function (a, i) { return a + (Number(i.cost) || 0); }, 0);
+    var left = plan.days.filter(function (d) { return d.day >= today && !d.cooked; });
+    $('plan-left').textContent = m.budget_left == null ? '–' : fmt(m.budget_left);
     $('plan-sub').textContent = !current ? 'This plan is from last week. Ask for a new one below.'
       : left.length + (left.length === 1 ? ' lunch' : ' lunches') + ' left · ' + (toBuy.length ? fmt(buyCost) + ' EGP still to buy' : 'everything bought');
     $('plan-summary').hidden = !m.summary;
     $('plan-summary').textContent = m.summary || '';
-    plan.days.forEach(function (d) {
-      var past = d.day < today, isToday = d.day === today;
-      var c = el('div', 'pday' + (past ? ' past' : '') + (isToday ? ' now' : ''));
-      var dt = new Date(d.day + 'T12:00:00');
-      var dh = el('div', 'dh');
-      var lbl = el('span', isToday ? 'today' : null, (isToday ? 'Today · ' : '') + dt.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }));
-      dh.appendChild(lbl);
-      if (d.cost != null) dh.appendChild(el('span', null, '~' + fmt(d.cost) + ' EGP'));
-      c.appendChild(dh);
-      var l = el('div', 'lunch', d.lunch); l.dir = 'auto'; c.appendChild(l);
-      if (d.details) { var de = el('div', 'det', d.details); de.dir = 'auto'; c.appendChild(de); }
-      daysBox.appendChild(c);
-    });
+
+    plan.days.forEach(function (d) { daysBox.appendChild(dayCard(d, today)); });
     if (!plan.days.length) daysBox.appendChild(el('div', 'empty', 'No lunches planned.'));
-    var total = plan.items.reduce(function (a, i) { return a + (Number(i.cost) || 0); }, 0);
-    $('plan-shop-title').textContent = 'Shopping list · ~' + fmt(total) + ' EGP';
-    itemsBox.hidden = !plan.items.length;
-    var lastSec = null;
-    plan.items.forEach(function (it) {
-      if (it.section !== lastSec) { itemsBox.appendChild(el('h3', null, it.section)); lastSec = it.section; }
-      var b = el('button', 'sitem' + (it.done ? ' done' : ''));
-      b.type = 'button';
-      b.setAttribute('aria-pressed', it.done ? 'true' : 'false');
-      var box = el('span', 'box');
-      if (it.done) { var ck = icon('check', 16); ck.setAttribute('stroke-width', '3'); box.appendChild(ck); }
-      b.appendChild(box);
-      var sx = el('span', 'sx');
-      var sn = el('span', 'sn', it.name); sn.dir = 'auto';
-      if (it.qty) { sn.appendChild(document.createTextNode(' ')); sn.appendChild(el('span', 'sq', it.qty)); }
-      sx.appendChild(sn);
-      var sub = it.done ? 'Bought' + (it.done_by && members[it.done_by] ? ' · ' + (it.done_by === myId ? 'you' : members[it.done_by]) : '') : (it.note || '');
-      if (sub) { var so = el('span', 'so', sub); so.dir = 'auto'; sx.appendChild(so); }
-      b.appendChild(sx);
-      if (it.cost != null) b.appendChild(el('span', 'sc', fmt(it.cost)));
-      b.addEventListener('click', function () { toggleItem(it); });
-      itemsBox.appendChild(b);
+
+    $('plan-shop-title').textContent = 'Shopping list · ~' + fmt(items.reduce(function (a, i) { return a + (Number(i.cost) || 0); }, 0)) + ' EGP';
+    var secs = SECTIONS.slice();
+    items.forEach(function (i) { if (secs.indexOf(i.section) === -1) secs.push(i.section); });
+    secs.forEach(function (sec) {
+      var list = items.filter(function (i) { return i.section === sec; });
+      if (!list.length) return;
+      itemsBox.appendChild(el('h3', null, sec));
+      list.forEach(function (it) { itemsBox.appendChild(itemRow(it)); });
     });
+    var add = el('button', 'sitem addrow');
+    add.type = 'button';
+    add.appendChild(icon('plus', 18));
+    add.appendChild(el('span', 'sx', 'Add item'));
+    add.addEventListener('click', function () { openItemSheet(null); });
+    itemsBox.appendChild(add);
+
+    plan.pantry.forEach(function (p) {
+      var pill = el('button', 'hpill');
+      pill.type = 'button';
+      var t = el('span', null, p.name + (p.qty ? ' ' + p.qty : '')); t.dir = 'auto';
+      pill.appendChild(t);
+      pill.appendChild(icon('x', 14));
+      pill.setAttribute('aria-label', 'Remove ' + p.name + ' from At home');
+      pill.addEventListener('click', function () { removePantry(p); });
+      homeBox.appendChild(pill);
+    });
+    if (!plan.pantry.length) homeBox.appendChild(el('span', 'co', 'Nothing listed yet. Bought items appear here.'));
+
     renderComing(current, buyCost);
     var up = new Date(m.updated_at);
     $('plan-updated').textContent = isNaN(up) ? '' : 'Plan by Claude · ' + up.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ', ' + up.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
     renderPlanReq();
+  }
+  function dayCard(d, today) {
+    var past = d.day < today, isToday = d.day === today;
+    var c = el('div', 'pday' + (past || d.cooked ? ' past' : '') + (isToday && !d.cooked ? ' now' : ''));
+    var dt = new Date(d.day + 'T12:00:00');
+    var opts = optionsFor(d.day);
+    var dh = el('div', 'dh');
+    dh.appendChild(el('span', isToday ? 'today' : null, (isToday ? 'Today · ' : '') + dt.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })));
+    var costEl = el('span');
+    dh.appendChild(costEl);
+    c.appendChild(dh);
+    if (!opts.length) { // older plans: one meal per day
+      if (d.cost != null) costEl.textContent = '~' + fmt(d.cost) + ' EGP';
+      var l = el('div', 'lunch', d.lunch || ''); l.dir = 'auto'; c.appendChild(l);
+      if (d.details) { var de = el('div', 'det', d.details); de.dir = 'auto'; c.appendChild(de); }
+      return c;
+    }
+    var car = el('div', 'pcar');
+    var dots = el('div', 'pdots');
+    var locked = d.cooked || past;
+    var show = locked ? opts.filter(function (o) { return o.idx === d.chosen; }) : opts;
+    if (!show.length) show = [opts[0]];
+    show.forEach(function (o) {
+      var s = el('div', 'popt');
+      var l = el('div', 'lunch', o.lunch); l.dir = 'auto'; s.appendChild(l);
+      if (o.uses && o.uses.length) {
+        var chips = el('div', 'pchips');
+        o.uses.forEach(function (u) { var ch = el('span', 'pchip'); ch.appendChild(icon('check', 12)); var tx = el('span', null, u); tx.dir = 'auto'; ch.appendChild(tx); chips.appendChild(ch); });
+        chips.appendChild(el('span', 'co', 'at home'));
+        s.appendChild(chips);
+      }
+      if (o.details) { var de = el('div', 'det', o.details); de.dir = 'auto'; s.appendChild(de); }
+      car.appendChild(s);
+      if (show.length > 1) dots.appendChild(el('i', o.idx === d.chosen ? 'chosen' : null));
+    });
+    c.appendChild(car);
+    function at() { return Math.max(0, Math.min(show.length - 1, Math.round(car.scrollLeft / Math.max(1, car.clientWidth)))); }
+    var actions = el('div', 'pacts');
+    var pick = el('button', 'pbtn');
+    pick.type = 'button';
+    var cook = el('button', 'pbtn');
+    cook.type = 'button';
+    function sync() {
+      var o = show[at()];
+      costEl.textContent = o && o.cost != null ? '~' + fmt(o.cost) + ' EGP' : '';
+      Array.prototype.forEach.call(dots.children, function (dt2, j) { dt2.classList.toggle('on', j === at()); });
+      var isChosen = o && o.idx === d.chosen;
+      pick.textContent = isChosen ? 'Chosen' : 'Cook this';
+      pick.disabled = isChosen;
+      pick.className = 'pbtn' + (isChosen ? '' : ' main');
+      if (o) pick.onclick = function () { chooseOption(d, o.idx); };
+    }
+    car.addEventListener('scroll', function () { requestAnimationFrame(sync); });
+    cook.textContent = d.cooked ? 'Cooked ✓' : 'Cooked';
+    cook.setAttribute('aria-pressed', d.cooked ? 'true' : 'false');
+    cook.addEventListener('click', function () { markCooked(d); });
+    if (show.length > 1) c.appendChild(dots);
+    if (!locked) actions.appendChild(pick);
+    if (!past) actions.appendChild(cook);
+    if (actions.childNodes.length) c.appendChild(actions);
+    // Start on the chosen option.
+    var startAt = Math.max(0, show.map(function (o) { return o.idx; }).indexOf(d.chosen));
+    requestAnimationFrame(function () { car.scrollLeft = startAt * car.clientWidth; sync(); });
+    sync();
+    return c;
+  }
+  function itemRow(it) {
+    var b = el('button', 'sitem' + (it.done ? ' done' : ''));
+    b.type = 'button';
+    b.setAttribute('aria-pressed', it.done ? 'true' : 'false');
+    b.setAttribute('aria-label', it.name + (it.qty ? ' ' + it.qty : '') + (it.done ? ', bought' : '') + '. Tap to tick, press and hold to edit');
+    var box = el('span', 'box');
+    if (it.done) { var ck = icon('check', 16); ck.setAttribute('stroke-width', '3'); box.appendChild(ck); }
+    b.appendChild(box);
+    var sx = el('span', 'sx');
+    var sn = el('span', 'sn', it.name); sn.dir = 'auto';
+    if (it.qty) { sn.appendChild(document.createTextNode(' ')); sn.appendChild(el('span', 'sq', it.qty)); }
+    sx.appendChild(sn);
+    var sub = it.done ? 'Bought' + (it.done_by && members[it.done_by] ? ' · ' + (it.done_by === myId ? 'you' : members[it.done_by]) : '') : (it.note || '');
+    if (sub) { var so = el('span', 'so', sub); so.dir = 'auto'; sx.appendChild(so); }
+    b.appendChild(sx);
+    if (it.cost != null) b.appendChild(el('span', 'sc', fmt(it.cost)));
+    holdable(b, function () { toggleItem(it); }, function () { openItemSheet(it); });
+    return b;
+  }
+  function planFail(msg) { showToast(msg || 'Couldn’t save. Try again.'); loadPlan(); }
+  async function toggleItem(it) {
+    var done = !it.done;
+    it.done = done; it.done_by = done ? myId : null; it.done_at = done ? new Date().toISOString() : null;
+    if (done) plan.pantry.push({ id: 'tmp-' + it.id, name: it.name, qty: it.qty, from_item: it.id });
+    else plan.pantry = plan.pantry.filter(function (p) { return p.from_item !== it.id; });
+    renderPlan();
+    var r = await sb.from('plan_items').update({ done: it.done, done_by: it.done_by, done_at: it.done_at }).eq('id', it.id).select('id');
+    if (r.error || !r.data || !r.data.length) { planFail(); return; }
+    // Bought items go to At home; unticking takes them back out.
+    var r2 = done ? await sb.from('pantry').insert({ name: it.name, qty: it.qty || null, from_item: it.id, added_by: myId })
+                  : await sb.from('pantry').delete().eq('from_item', it.id);
+    if (r2.error) { planFail(); return; }
+    loadPlan();
+  }
+  async function chooseOption(d, idx) {
+    var was = d.chosen;
+    d.chosen = idx;
+    renderPlan();
+    var r = await sb.from('plan_days').update({ chosen: idx }).eq('day', d.day).select('day');
+    if (r.error || !r.data || !r.data.length) { d.chosen = was; planFail(); return; }
+    savePlanCache();
+  }
+  async function markCooked(d) {
+    var cooked = !d.cooked;
+    d.cooked = cooked;
+    var o = chosenOption(d);
+    var gone = [];
+    if (cooked && o) {
+      // The meal used these up: its at-home ingredients and what was bought for it.
+      var fromIds = plan.items.filter(function (i) { return i.option_id === o.id; }).map(function (i) { return i.id; });
+      gone = plan.pantry.filter(function (p) { return (o.uses || []).indexOf(p.name) !== -1 || fromIds.indexOf(p.from_item) !== -1; }).map(function (p) { return p.id; });
+      plan.pantry = plan.pantry.filter(function (p) { return gone.indexOf(p.id) === -1; });
+    }
+    renderPlan();
+    var r = await sb.from('plan_days').update({ cooked: cooked }).eq('day', d.day).select('day');
+    if (r.error || !r.data || !r.data.length) { d.cooked = !cooked; planFail(); return; }
+    gone = gone.filter(function (id) { return String(id).indexOf('tmp-') !== 0; });
+    if (gone.length) { var r2 = await sb.from('pantry').delete().in('id', gone); if (r2.error) { planFail(); return; } }
+    showToast(cooked ? 'Marked as cooked' + (gone.length ? ' · used up ' + gone.length + ' from At home' : '') : 'Not cooked yet');
+    savePlanCache();
+  }
+  async function removePantry(p) {
+    plan.pantry = plan.pantry.filter(function (x) { return x !== p; });
+    renderPlan();
+    if (String(p.id).indexOf('tmp-') === 0) return;
+    var r = await sb.from('pantry').delete().eq('id', p.id);
+    if (r.error) { planFail(); return; }
+    showToast(p.name + ' removed from At home');
+    savePlanCache();
+  }
+
+  /* item / pantry sheet */
+  function openItemSheet(it, mode) {
+    editItem = it;
+    sheetMode = mode || (it ? 'edit' : 'add');
+    var home = sheetMode === 'home';
+    $('is-title').textContent = home ? 'Add to At home' : it ? 'Edit item' : 'Add item';
+    $('is-name').value = it ? it.name : '';
+    $('is-qty').value = it && it.qty ? it.qty : '';
+    $('is-cost').value = it && it.cost != null ? String(it.cost) : '';
+    var sel = $('is-section');
+    sel.textContent = '';
+    var secs = SECTIONS.slice();
+    if (it && secs.indexOf(it.section) === -1) secs.push(it.section);
+    secs.forEach(function (s) { var o = el('option', null, s); o.value = s; sel.appendChild(o); });
+    sel.value = it ? it.section : 'Other';
+    $('is-cost-f').hidden = home;
+    $('is-sec-f').hidden = home;
+    $('is-have').hidden = !it;
+    $('is-del').hidden = !it;
+    $('is-del').textContent = 'Remove from list';
+    $('is-del').dataset.armed = '';
+    $('is-error').textContent = '';
+    $('isheet').hidden = false;
+    if (!it) setTimeout(function () { $('is-name').focus(); }, 50);
+  }
+  function closeItemSheet() { $('isheet').hidden = true; editItem = null; sheetMode = null; }
+  async function saveItemSheet() {
+    if (planBusy) return;
+    var name = $('is-name').value.trim().slice(0, 80);
+    var qty = $('is-qty').value.trim().slice(0, 40);
+    var costTxt = latinDigits($('is-cost').value.trim());
+    var cost = costTxt === '' ? null : Number(costTxt);
+    if (!name) { $('is-error').textContent = 'Enter a name.'; return; }
+    if (sheetMode !== 'home' && cost != null && (isNaN(cost) || cost < 0)) { $('is-error').textContent = 'Enter the price as a number.'; return; }
+    planBusy = true;
+    var r;
+    if (sheetMode === 'home') r = await sb.from('pantry').insert({ name: name, qty: qty || null, added_by: myId }).select('id');
+    else if (editItem) r = await sb.from('plan_items').update({ name: name, qty: qty || null, cost: cost, section: $('is-section').value }).eq('id', editItem.id).select('id');
+    else r = await sb.from('plan_items').insert({ name: name, qty: qty || null, cost: cost, section: $('is-section').value, sort: 900, added_by: myId }).select('id');
+    planBusy = false;
+    if (r.error || !r.data || !r.data.length) { $('is-error').textContent = 'Couldn’t save. Check your connection and try again.'; return; }
+    closeItemSheet();
+    showToast(sheetMode === 'home' ? 'Added to At home' : 'Saved');
+    loadPlan();
+  }
+  async function haveItem() {
+    var it = editItem;
+    if (!it || planBusy) return;
+    planBusy = true;
+    var r = await sb.from('plan_items').update({ have: true }).eq('id', it.id).select('id');
+    if (!r.error && r.data && r.data.length) r = await sb.from('pantry').insert({ name: it.name, qty: it.qty || null, from_item: it.id, added_by: myId });
+    planBusy = false;
+    if (r.error) { $('is-error').textContent = 'Couldn’t save. Try again.'; return; }
+    closeItemSheet();
+    showToast(it.name + ' moved to At home' + (it.cost ? ' · ' + fmt(it.cost) + ' off the list' : ''));
+    loadPlan();
+  }
+  async function deleteItem() {
+    var it = editItem, b = $('is-del');
+    if (!it || planBusy) return;
+    if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Tap again to remove'; return; }
+    planBusy = true;
+    var r = await sb.from('plan_items').delete().eq('id', it.id).select('id');
+    planBusy = false;
+    if (r.error || !r.data || !r.data.length) { $('is-error').textContent = 'Couldn’t remove it. Try again.'; return; }
+    closeItemSheet();
+    showToast(it.name + ' removed');
+    loadPlan();
   }
   function renderComing(current, buyCost) {
     var box = $('plan-coming');
@@ -1271,14 +1548,6 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     var on = planRequested();
     b.disabled = on || !plan || !plan.meta;
     b.textContent = on ? 'New plan requested · ready by 8 am' : 'Ask for a new plan';
-  }
-  async function toggleItem(it) {
-    var done = !it.done;
-    it.done = done; it.done_by = done ? myId : null; it.done_at = done ? new Date().toISOString() : null;
-    renderPlan();
-    var r = await sb.from('plan_items').update({ done: it.done, done_by: it.done_by, done_at: it.done_at }).eq('id', it.id).select('id');
-    if (r.error || !r.data || !r.data.length) { it.done = !done; renderPlan(); showToast('Couldn’t save. Try again.'); return; }
-    try { localStorage.setItem(PLAN_KEY, JSON.stringify(plan)); } catch (e) {}
   }
   async function requestPlan() {
     if (!plan || !plan.meta || planRequested()) return;
@@ -1476,7 +1745,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
       localStorage.setItem(CACHE_KEY, JSON.stringify({ uid: myId, week: dayKey(startOfWeek(0)), members: members, envList: envList, expenses: expenses, weekBudgets: weekBudgets }));
     } catch (e) {}
   }
-  function clearCache() { try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem(PLAN_KEY); } catch (e) {} plan = null; }
+  function clearCache() { try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem(PLAN_KEY); localStorage.removeItem('fe-plan-v1'); } catch (e) {} plan = null; }
   function showCache() {
     var c = null;
     try { c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch (e) {}
@@ -1545,6 +1814,8 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     channel = sb.channel('expenses-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' }, function () { loadWeek(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'week_budgets' }, function () { loadWeek(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_options' }, function () { if (!$('plan').hidden) loadPlan(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pantry' }, function () { if (!$('plan').hidden) loadPlan(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_estimates' }, function () { if (!$('plan').hidden) loadPlan(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_meta' }, function () { if (!$('plan').hidden) loadPlan(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_days' }, function () { if (!$('plan').hidden) loadPlan(); })
@@ -1873,6 +2144,13 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   $('to-plan').addEventListener('click', function () { showView('plan'); renderPlan(); loadPlan(); });
   $('plan-back').addEventListener('click', function () { showView('chat'); });
   $('plan-req').addEventListener('click', requestPlan);
+  $('home-add').addEventListener('click', function () { openItemSheet(null, 'home'); });
+  $('is-save').addEventListener('click', saveItemSheet);
+  $('is-have').addEventListener('click', haveItem);
+  $('is-del').addEventListener('click', deleteItem);
+  $('is-cancel').addEventListener('click', closeItemSheet);
+  $('isheet').addEventListener('click', function (ev) { if (ev.target === $('isheet')) closeItemSheet(); });
+  ['is-name', 'is-qty', 'is-cost'].forEach(function (id) { $(id).addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); saveItemSheet(); } }); });
   updateComposer();
 
   // Keep the list clear of the composer, and keep the composer above the iPhone keyboard.
