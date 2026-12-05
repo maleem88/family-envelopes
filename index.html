@@ -296,6 +296,20 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
 .pad button.op { background: var(--accent-soft); color: var(--accent); font-size: 24px; }
 .pad button.small { font-size: 15px; font-weight: 600; }
 .pad button:active { background: var(--track); }
+/* Monthly payments */
+@media (max-width: 400px) { .pills { gap: 4px; } .pillbtn { padding: 0 9px; font-size: 13px; } .chat-sum { gap: 8px; } .chat-sum > div:first-child { white-space: nowrap; } .chat-sum b { font-size: 22px; } .chat-sum span { font-size: 13px; } }
+.tag.mo { background: var(--accent-soft); color: var(--accent); }
+.bwrap.soon .bub { background: transparent; border: 1px dashed var(--line); }
+.bwrap.soon .bub .t, .bwrap.soon .bub .m { color: var(--muted); }
+.hint { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+#mo-list .crow { width: 100%; border: none; background: transparent; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+#mo-list .crow + .crow { border-top: 1px solid var(--line); }
+#mo-list .crow.off .cn, #mo-list .crow.off .cc { color: var(--muted); }
+#mo-list .co.due { color: var(--warn); }
+.dbadge { width: 40px; height: 40px; flex-shrink: 0; border-radius: 11px; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
+.dbadge b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.dbadge small { font-size: 10px; color: var(--muted); font-weight: 600; }
+.dbadge.done { background: var(--accent-soft); color: var(--accent); }
 </style>
 </head>
 <body>
@@ -338,7 +352,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
       </div>
       <div class="chat-sum">
         <div><b id="chat-left">0</b> <span>EGP left</span></div>
-        <div class="pills"><button class="pillbtn" id="to-plan" type="button">Plan</button><button class="pillbtn" id="to-envelopes" type="button">Envelopes</button></div>
+        <div class="pills"><button class="pillbtn" id="to-plan" type="button">Plan</button><button class="pillbtn" id="to-monthly" type="button">Monthly</button><button class="pillbtn" id="to-envelopes" type="button">Envelopes</button></div>
       </div>
       <div class="bar" id="chat-bar"><span style="width:0%"></span></div>
     </div>
@@ -384,6 +398,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
       <button type="button" data-a="edit">Edit amount and note</button>
       <button type="button" data-a="env">Change envelope <span class="sub" id="menu-env-now"></span></button>
       <button type="button" data-a="date">Change date <span class="sub" id="menu-date-now"></span></button>
+      <button type="button" data-a="monthly" id="menu-monthly-btn"><span id="menu-monthly-label">Repeat every month</span> <span class="sub" id="menu-monthly-now"></span></button>
       <button type="button" data-a="del" class="danger" id="menu-del">Delete entry</button>
     </div>
     <div class="menu-form" id="menu-edit" hidden>
@@ -397,6 +412,12 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
       <div class="field"><label for="edit-date">Date</label><input id="edit-date" type="date"></div>
       <div class="error" id="date-error" role="alert"></div>
       <button class="primary" type="button" id="date-save">Save date</button>
+    </div>
+    <div class="menu-form" id="menu-monthly" hidden>
+      <div class="field"><label for="rep-day">Day of the month</label><select id="rep-day"></select></div>
+      <p class="hint" id="rep-hint"></p>
+      <div class="error" id="rep-error" role="alert"></div>
+      <button class="primary" type="button" id="rep-save">Repeat every month</button>
     </div>
     <button class="menu-cancel" type="button" id="menu-cancel">Cancel</button>
   </div>
@@ -447,6 +468,42 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   <div class="home" id="plan-home"></div>
   <button class="planreq" id="plan-req" type="button">Ask for a new plan</button>
   <div class="foot"><span id="plan-updated"></span></div>
+</div>
+
+<!-- Monthly payments -->
+<div class="app" id="monthly" hidden>
+  <div><button class="textbtn" id="monthly-back" type="button">‹ Entries</button></div>
+  <section class="summary" aria-label="Monthly summary">
+    <div class="big"><b id="mo-total">–</b><span>EGP a month</span></div>
+    <p id="mo-sub">Loading…</p>
+  </section>
+  <div class="hhead"><h2 class="section-title">Monthly payments</h2><button type="button" id="mo-add">+ Add</button></div>
+  <div class="coming" id="mo-list"></div>
+  <p class="plan-note" id="mo-empty" hidden>Press and hold any entry and choose “Repeat every month”, or tap + Add. Each one is added to its envelope on its day every month.</p>
+  <div class="foot"><span>Tap a payment to change it, pause it or stop it.</span></div>
+</div>
+
+<!-- Monthly payment sheet -->
+<div class="menu-back" id="msheet" hidden>
+  <div class="menu" role="dialog" aria-modal="true" aria-labelledby="ms-title">
+    <div class="menu-head"><b id="ms-title">Monthly payment</b><span id="ms-sub"></span></div>
+    <div class="menu-form">
+      <div class="field-row">
+        <div class="field"><label for="ms-amount">Amount (EGP)</label><input id="ms-amount" type="text" inputmode="decimal" autocomplete="off"></div>
+        <div class="field"><label for="ms-day">Day of the month</label><select id="ms-day"></select></div>
+      </div>
+      <div class="field"><label for="ms-note">Note</label><input id="ms-note" type="text" maxlength="120" autocomplete="off" dir="auto" placeholder="Club sports"></div>
+      <div class="field"><label for="ms-env">Envelope</label><select id="ms-env"></select></div>
+      <p class="hint" id="ms-hint"></p>
+      <div class="error" id="ms-error" role="alert"></div>
+      <button class="primary" type="button" id="ms-save">Save</button>
+    </div>
+    <div class="menu-list" id="ms-actions">
+      <button type="button" id="ms-pause">Pause</button>
+      <button type="button" id="ms-stop" class="danger">Stop repeating</button>
+    </div>
+    <button class="menu-cancel" type="button" id="ms-cancel">Cancel</button>
+  </div>
 </div>
 
 <!-- Shopping item / At home sheet -->
@@ -547,7 +604,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   };
   var WIDE = { food: true };
   var WEEK_STARTS_ON = 6; // Saturday
-  var APP_VERSION = '5.3'; // keep in step with version.json
+  var APP_VERSION = '5.4'; // keep in step with version.json
 
   var $ = function (id) { return document.getElementById(id); };
   var sb = null;
@@ -560,6 +617,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   var photo = null, thumbs = {}, thumbReq = {}; // photo = { thumb, data } waiting to be sent
   var tags = [], tagIdx = -1, mainNote = ''; // a note per number in a sum
   var voice = null, rec = null, voiceData = {}, player = null, playingId = null; // voice = { data, secs } waiting to be sent
+  var monthly = [], monthlyLoaded = false, monthlyErr = false; // monthly payments, added to their envelope every month
 
   /* ---------- helpers ---------- */
   function el(tag, cls, text) {
@@ -621,6 +679,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     $('main').hidden = name !== 'main';
     $('chat').hidden = name !== 'chat';
     $('plan').hidden = name !== 'plan';
+    $('monthly').hidden = name !== 'monthly';
     document.body.classList.toggle('chatting', name === 'chat');
     if (name === 'chat') { scrollToEnd = true; renderChat(); }
     else { window.scrollTo(0, 0); }
@@ -682,6 +741,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
       box.appendChild(el('p', 'chat-empty', weekOffset === 0
         ? 'Type what you spent, like “150 club entry”, and send it. Use the number pad to add things up. Claude sorts entries into envelopes later.'
         : 'Nothing was added that week.'));
+      appendComing(box);
       return;
     }
     var dayTotals = {};
@@ -729,12 +789,14 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
       b.appendChild(t);
       var m = el('span', 'm');
       m.appendChild(el('span', 'tag ' + (unsorted ? 'un' : 'so'), unsorted ? 'Unsorted' : String(env.name)));
+      if (x.monthly_id) m.appendChild(el('span', 'tag mo', 'Monthly'));
       m.appendChild(el('span', null, (mine ? '' : who + ' · ') + time));
       b.appendChild(m);
       attachHold(b, x);
       wrap.appendChild(b);
       box.appendChild(wrap);
     });
+    appendComing(box);
     if (scrollToEnd) {
       scrollToEnd = false;
       requestAnimationFrame(function () { window.scrollTo(0, document.documentElement.scrollHeight); });
@@ -807,6 +869,10 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
       (isNaN(d) ? '' : ' · ' + d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }));
     $('menu-env-now').textContent = envLabel(x.envelope_id);
     $('menu-date-now').textContent = isNaN(d) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    var mp = x.monthly_id ? monthlyById(x.monthly_id) : null;
+    $('menu-monthly-btn').hidden = x.amount == null || isNaN(d);
+    $('menu-monthly-label').textContent = mp ? 'Monthly payment' : 'Repeat every month';
+    $('menu-monthly-now').textContent = mp ? 'Every ' + ordinal(mp.day) + (mp.active ? '' : ' · paused') : '';
     menuPanel('main');
     $('menu').hidden = false;
     $('menu-main').querySelector('button').focus();
@@ -816,7 +882,8 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     menuEntry = null;
   }
   function menuPanel(name) {
-    ['main', 'edit', 'env', 'date'].forEach(function (n) { $('menu-' + n).hidden = n !== name; });
+    ['main', 'edit', 'env', 'date', 'monthly'].forEach(function (n) { $('menu-' + n).hidden = n !== name; });
+    $('rep-error').textContent = '';
     $('menu-cancel').textContent = name === 'main' ? 'Cancel' : 'Back';
     menuDelArmed = false;
     $('menu-del').textContent = 'Delete entry';
@@ -870,6 +937,13 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
       $('edit-date').value = isNaN(d) ? dayKey(new Date()) : dayKey(d);
       $('edit-date').max = dayKey(new Date());
       $('edit-date').focus();
+    } else if (a === 'monthly') {
+      var mp = x.monthly_id ? monthlyById(x.monthly_id) : null;
+      if (mp) { closeMenu(); openMonthlyView(); openMonthlySheet(mp); return; }
+      menuPanel('monthly');
+      fillDays($('rep-day'), new Date(x.spent_at).getDate());
+      updateRepHint();
+      $('rep-day').focus();
     } else if (a === 'del') {
       if (!menuDelArmed) { menuDelArmed = true; b.textContent = 'Tap again to delete'; return; }
       var id = x.id;
@@ -900,11 +974,287 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
       moved ? 'Moved to the week of ' + rangeLabel(ws) : 'Date changed');
   });
 
+  // Repeat every month: this entry pays for its own month; the next one comes the month after.
+  function updateRepHint() {
+    var x = menuEntry;
+    if (!x) return;
+    var d = new Date(x.spent_at), day = +$('rep-day').value;
+    var next = dueIn(day, d.getFullYear(), d.getMonth() + 1);
+    $('rep-hint').textContent = 'Adds ' + fmt(x.amount) + ' EGP to ' + envLabel(x.envelope_id) + ' on the ' + ordinal(day) +
+      ' of every month' + (day > 28 ? ' (or the last day of shorter months)' : '') + '. Next one: ' + longDate(next) + '.';
+  }
+  $('rep-day').addEventListener('change', updateRepHint);
+  var repBusy = false;
+  $('rep-save').addEventListener('click', async function () {
+    var x = menuEntry;
+    if (!x || repBusy) return;
+    var d = new Date(x.spent_at), ms = dayKey(monthStart(d));
+    repBusy = true;
+    var r = await sb.from('monthly_payments').insert({
+      envelope_id: x.envelope_id, amount: x.amount, note: x.note || '', day: +$('rep-day').value,
+      spent_by: x.spent_by, starts_on: ms, last_month: ms
+    }).select('id, envelope_id, amount, note, day, active, spent_by, starts_on, last_month').single();
+    if (r.error || !r.data) { repBusy = false; $('rep-error').textContent = 'Couldn’t save it. Check your connection and try again.'; return; }
+    monthly.push(normMonthly(r.data));
+    await updateEntry({ monthly_id: r.data.id, monthly_for: ms }, 'Repeats on the ' + ordinal(r.data.day) + ' of every month');
+    repBusy = false;
+    loadMonthly();
+  });
+
   $('menu-cancel').addEventListener('click', function () {
     if ($('menu-main').hidden) menuPanel('main'); else closeMenu();
   });
   $('menu').addEventListener('click', function (ev) { if (ev.target === $('menu')) closeMenu(); });
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !$('menu').hidden) closeMenu(); });
+
+  /* ---------- monthly payments ---------- */
+  // A monthly payment is added to its envelope on its day every month (by a daily job in the
+  // database, and when the app opens). last_month is the 1st of the month last added.
+  function monthStart(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
+  function dueIn(day, y, m) { return new Date(y, m, Math.min(day, new Date(y, m + 1, 0).getDate())); }
+  function ordinal(n) { var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+  function longDate(d) { return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); }
+  function today0() { var t = new Date(); t.setHours(0, 0, 0, 0); return t; }
+  function monthlyById(id) { for (var i = 0; i < monthly.length; i++) if (monthly[i].id === id) return monthly[i]; return null; }
+  function payName(p) { return p.note || envLabel(p.envelope_id); }
+  function normMonthly(p) {
+    return { id: p.id, envelope_id: String(p.envelope_id), amount: Number(p.amount) || 0, note: p.note ? String(p.note) : '', day: Number(p.day) || 1,
+      active: !!p.active, spent_by: p.spent_by, starts_on: p.starts_on || null, last_month: p.last_month || null };
+  }
+  // The next date this payment will be added: skips months already added and dates before it starts.
+  // A date before today means it is added at the next check (today).
+  function nextDue(day, lastMonth, startsOn) {
+    var t = today0();
+    for (var k = 0; k < 14; k++) {
+      var d = dueIn(day, t.getFullYear(), t.getMonth() + k);
+      if (lastMonth && lastMonth >= dayKey(monthStart(d))) continue;
+      if (startsOn && dayKey(d) < startsOn) continue;
+      return d < t ? t : d;
+    }
+    return null;
+  }
+  function whenLabel(d) {
+    var n = Math.round((d - today0()) / 86400000);
+    return n <= 0 ? 'today' : n === 1 ? 'tomorrow' : n < 7 ? 'in ' + n + ' days' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  }
+  function fillDays(sel, v) {
+    sel.textContent = '';
+    for (var i = 1; i <= 31; i++) {
+      var o = el('option', null, ordinal(i) + (i > 28 ? ' (or last day)' : ''));
+      o.value = String(i);
+      if (i === v) o.selected = true;
+      sel.appendChild(o);
+    }
+  }
+
+  async function loadMonthly() {
+    var r = await sb.from('monthly_payments').select('id, envelope_id, amount, note, day, active, spent_by, starts_on, last_month').order('day');
+    monthlyLoaded = true;
+    monthlyErr = !!r.error;
+    if (!r.error) monthly = (r.data || []).map(normMonthly);
+    renderMonthly();
+    renderChat();
+    saveCache();
+  }
+  // Ask the database to add any payment due by today, then refresh if it added something.
+  function runDue() {
+    if (!sb || !myId) return;
+    sb.rpc('add_monthly_payments').then(function (r) {
+      if (!r.error && r.data > 0) { loadWeek(); loadMonthly(); }
+    });
+  }
+
+  // Payments still to be added this week, shown faded at the end of the chat.
+  function comingThisWeek() {
+    var out = [];
+    if (weekOffset !== 0) return out;
+    var end = startOfWeek(0); end.setDate(end.getDate() + 6);
+    for (var d = today0(); d <= end; d.setDate(d.getDate() + 1)) {
+      var mk = dayKey(monthStart(d));
+      monthly.forEach(function (p) {
+        if (!p.active || dueIn(p.day, d.getFullYear(), d.getMonth()).getDate() !== d.getDate()) return;
+        if ((p.last_month && p.last_month >= mk) || (p.starts_on && dayKey(d) < p.starts_on)) return;
+        out.push({ p: p, date: new Date(d) });
+      });
+    }
+    return out;
+  }
+  function appendComing(box) {
+    var list = comingThisWeek();
+    if (!list.length) return;
+    var head = el('div', 'day');
+    head.appendChild(document.createTextNode('Coming up · '));
+    head.appendChild(el('span', 'day-total', 'monthly'));
+    box.appendChild(head);
+    list.forEach(function (c) {
+      var wrap = el('div', 'bwrap soon');
+      var b = el('button', 'bub');
+      b.type = 'button';
+      b.setAttribute('aria-label', 'Monthly payment, ' + fmt(c.p.amount) + ' EGP, ' + payName(c.p) + ', added ' + whenLabel(c.date));
+      var t = el('span', 't');
+      t.appendChild(el('b', null, fmt(c.p.amount)));
+      if (c.p.note) t.appendChild(document.createTextNode(' · ' + c.p.note));
+      t.dir = 'auto';
+      b.appendChild(t);
+      var m = el('span', 'm');
+      m.appendChild(el('span', 'tag so', envLabel(c.p.envelope_id)));
+      m.appendChild(el('span', 'tag mo', 'Monthly'));
+      m.appendChild(el('span', null, 'Added ' + whenLabel(c.date)));
+      b.appendChild(m);
+      b.addEventListener('click', function () { openMonthlyView(); openMonthlySheet(c.p); });
+      wrap.appendChild(b);
+      box.appendChild(wrap);
+    });
+  }
+
+  function openMonthlyView() { showView('monthly'); renderMonthly(); loadMonthly(); }
+  function renderMonthly() {
+    if ($('monthly').hidden) return;
+    var t = today0(), mk = dayKey(monthStart(t));
+    var box = $('mo-list');
+    box.textContent = '';
+    var total = 0, added = 0, toCome = 0;
+    var list = monthly.slice().sort(function (a, b) { return (b.active - a.active) || (a.day - b.day) || (b.amount - a.amount); });
+    list.forEach(function (p) {
+      // Added this month only if this month's date was on or after the day it started.
+      var done = !!(p.last_month && p.last_month >= mk) && !(p.starts_on && dayKey(dueIn(p.day, t.getFullYear(), t.getMonth())) < p.starts_on);
+      var next = nextDue(p.day, p.last_month, p.starts_on);
+      if (p.active) {
+        total += p.amount;
+        if (done) added += p.amount;
+        else if (next && dayKey(monthStart(next)) === mk) toCome += p.amount;
+      }
+      var r = el('button', 'crow' + (p.active ? '' : ' off'));
+      r.type = 'button';
+      var badge = el('span', 'dbadge' + (done && p.active ? ' done' : ''));
+      badge.appendChild(el('b', null, String(p.day)));
+      badge.appendChild(el('small', null, p.active && next ? next.toLocaleDateString('en-US', { month: 'short' }) : '–'));
+      r.appendChild(badge);
+      var cx = el('span', 'cx');
+      var n = el('span', 'cn', payName(p)); n.dir = 'auto'; cx.appendChild(n);
+      var status, soon = false;
+      if (!p.active) status = 'Paused';
+      else if (done && next) status = 'Added this month · next ' + next.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      else if (next && dayKey(monthStart(next)) !== mk) status = 'Starts ' + next.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      else if (next) { status = 'Added ' + whenLabel(next); soon = (next - t) < 7 * 86400000; }
+      else status = '';
+      cx.appendChild(el('span', 'co' + (soon ? ' due' : ''), envLabel(p.envelope_id) + (status ? ' · ' + status : '')));
+      r.appendChild(cx);
+      r.appendChild(el('span', 'cc', fmt(p.amount)));
+      r.setAttribute('aria-label', payName(p) + ', ' + fmt(p.amount) + ' EGP, ' + envLabel(p.envelope_id) + ', every ' + ordinal(p.day) + (status ? ', ' + status : ''));
+      r.addEventListener('click', function () { openMonthlySheet(p); });
+      box.appendChild(r);
+    });
+    box.hidden = !list.length;
+    $('mo-empty').hidden = !!list.length || !monthlyLoaded;
+    $('mo-total').textContent = monthlyLoaded ? fmt(total) : '–';
+    var monthName = t.toLocaleDateString('en-US', { month: 'long' });
+    $('mo-sub').textContent = !monthlyLoaded ? 'Loading…'
+      : monthlyErr && !list.length ? 'Couldn’t load monthly payments. Check your connection.'
+      : !list.length ? 'No monthly payments yet.'
+      : monthName + ': ' + fmt(added) + ' added · ' + fmt(toCome) + ' still to come';
+  }
+
+  var msEdit = null, msBusy = false, msStopArmed = false;
+  function openMonthlySheet(p) {
+    msEdit = p;
+    $('ms-title').textContent = p ? 'Monthly payment' : 'New monthly payment';
+    $('ms-sub').textContent = p ? 'Set up for ' + (p.spent_by === myId ? 'you' : (members[p.spent_by] || 'someone')) + (p.active ? '' : ' · paused') : 'Added to its envelope on the same day every month';
+    $('ms-amount').value = p ? String(p.amount) : '';
+    $('ms-note').value = p ? p.note : '';
+    var sel = $('ms-env');
+    sel.textContent = '';
+    var ordered = envList.filter(function (e) { return e.id !== 'unknown'; });
+    if (envById('unknown')) ordered.push(envById('unknown'));
+    ordered.forEach(function (e) {
+      var o = el('option', null, e.id === 'unknown' ? 'Unsorted' : String(e.name));
+      o.value = e.id;
+      if (p ? e.id === p.envelope_id : e.id === 'bills') o.selected = true;
+      sel.appendChild(o);
+    });
+    fillDays($('ms-day'), p ? p.day : new Date().getDate());
+    $('ms-actions').hidden = !p;
+    $('ms-pause').textContent = p && !p.active ? 'Resume' : 'Pause';
+    msStopArmed = false;
+    $('ms-stop').textContent = 'Stop repeating';
+    $('ms-error').textContent = '';
+    updateMsHint();
+    $('msheet').hidden = false;
+    $('ms-amount').focus();
+  }
+  function closeMonthlySheet() { $('msheet').hidden = true; msEdit = null; }
+  // What a new payment does with this month: if its day already passed, the first one is next month.
+  function newLastMonth(day) {
+    var t = today0();
+    return dueIn(day, t.getFullYear(), t.getMonth()) < t ? dayKey(monthStart(t)) : null;
+  }
+  function updateMsHint() {
+    var day = +$('ms-day').value, p = msEdit;
+    if (p && !p.active) { $('ms-hint').textContent = 'Paused: nothing is added until you resume it.'; return; }
+    var next = p ? nextDue(day, p.last_month, p.starts_on) : nextDue(day, newLastMonth(day), dayKey(today0()));
+    $('ms-hint').textContent = next ? (p ? 'Next one is added ' : 'First one is added ') + (whenLabel(next) === 'today' ? 'today' : 'on ' + longDate(next)) + '.' : '';
+  }
+  $('ms-day').addEventListener('change', updateMsHint);
+  $('ms-amount').addEventListener('input', function () { $('ms-error').textContent = ''; });
+
+  async function saveMonthlySheet() {
+    if (msBusy) return;
+    var amt = evalExpr($('ms-amount').value);
+    if (!(amt > 0)) { $('ms-error').textContent = 'Enter an amount, like 900.'; $('ms-amount').focus(); return; }
+    var row = { amount: amt, note: $('ms-note').value.trim().slice(0, 120), envelope_id: $('ms-env').value, day: +$('ms-day').value };
+    var p = msEdit;
+    msBusy = true;
+    var r;
+    if (p) r = await sb.from('monthly_payments').update(row).eq('id', p.id).select('id');
+    else {
+      row.spent_by = myId;
+      row.starts_on = dayKey(today0());
+      row.last_month = newLastMonth(row.day);
+      r = await sb.from('monthly_payments').insert(row).select('id');
+    }
+    msBusy = false;
+    if (r.error || !r.data || !r.data.length) { $('ms-error').textContent = 'Couldn’t save it. Check your connection and try again.'; return; }
+    closeMonthlySheet();
+    showToast(p ? 'Monthly payment updated' : 'Monthly payment added');
+    await loadMonthly();
+    runDue();
+  }
+  async function pauseMonthly() {
+    var p = msEdit;
+    if (!p || msBusy) return;
+    var patch = { active: !p.active };
+    // Resuming starts again from today: days that passed while paused aren't added.
+    if (!p.active) patch.starts_on = dayKey(today0());
+    msBusy = true;
+    var r = await sb.from('monthly_payments').update(patch).eq('id', p.id).select('id');
+    msBusy = false;
+    if (r.error || !r.data || !r.data.length) { $('ms-error').textContent = 'Couldn’t change it. Try again.'; return; }
+    closeMonthlySheet();
+    showToast(patch.active ? 'Resumed' : 'Paused. Nothing is added until you resume it.');
+    await loadMonthly();
+    runDue();
+  }
+  async function stopMonthly() {
+    var p = msEdit;
+    if (!p || msBusy) return;
+    if (!msStopArmed) { msStopArmed = true; $('ms-stop').textContent = 'Tap again to stop'; return; }
+    msBusy = true;
+    var r = await sb.from('monthly_payments').delete().eq('id', p.id).select('id');
+    msBusy = false;
+    if (r.error || !r.data || !r.data.length) { $('ms-error').textContent = 'Couldn’t stop it. Try again.'; return; }
+    closeMonthlySheet();
+    showToast('Stopped. Entries already added stay.');
+    loadMonthly();
+    loadWeek();
+  }
+  $('ms-save').addEventListener('click', saveMonthlySheet);
+  $('ms-pause').addEventListener('click', pauseMonthly);
+  $('ms-stop').addEventListener('click', stopMonthly);
+  $('ms-cancel').addEventListener('click', closeMonthlySheet);
+  $('msheet').addEventListener('click', function (ev) { if (ev.target === $('msheet')) closeMonthlySheet(); });
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !$('msheet').hidden) closeMonthlySheet(); });
+  ['ms-amount', 'ms-note'].forEach(function (id) { $(id).addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); saveMonthlySheet(); } }); });
+  $('mo-add').addEventListener('click', function () { openMonthlySheet(null); });
 
   /* ---------- composer: text or number pad ---------- */
   function latinDigits(s) {
@@ -1743,10 +2093,10 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   function saveCache() {
     if (!myId || weekOffset !== 0 || !weekLoaded) return;
     try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ uid: myId, week: dayKey(startOfWeek(0)), members: members, envList: envList, expenses: expenses, weekBudgets: weekBudgets }));
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ uid: myId, week: dayKey(startOfWeek(0)), members: members, envList: envList, expenses: expenses, weekBudgets: weekBudgets, monthly: monthly }));
     } catch (e) {}
   }
-  function clearCache() { try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem(PLAN_KEY); localStorage.removeItem('fe-plan-v1'); } catch (e) {} plan = null; }
+  function clearCache() { try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem(PLAN_KEY); localStorage.removeItem('fe-plan-v1'); } catch (e) {} plan = null; monthly = []; monthlyLoaded = false; }
   function showCache() {
     var c = null;
     try { c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch (e) {}
@@ -1757,6 +2107,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     var same = c.week === dayKey(startOfWeek(0));
     expenses = same ? c.expenses : []; // a new week starts empty
     weekBudgets = same && c.weekBudgets ? c.weekBudgets : {};
+    if (Array.isArray(c.monthly)) { monthly = c.monthly; monthlyLoaded = true; }
     weekLoaded = true;
     showingCache = true;
     $('signed-as').textContent = 'Signed in as ' + (members[myId] || 'you');
@@ -1781,7 +2132,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     var wk = dayKey(startOfWeek(weekOffset));
     var wbP = sb.from('week_budgets').select('envelope_id, budget, reason').eq('week_start', wk);
     var r = await sb.from('expenses')
-      .select('id, envelope_id, amount, note, spent_by, spent_at, has_photo, voice_secs')
+      .select('id, envelope_id, amount, note, spent_by, spent_at, has_photo, voice_secs, monthly_id')
       .eq('week_start', wk)
       .order('spent_at', { ascending: false });
     var wbr = await wbP;
@@ -1791,7 +2142,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     weekBudgets = {};
     if (!wbr.error) (wbr.data || []).forEach(function (w) { weekBudgets[w.envelope_id] = { budget: w.budget, reason: w.reason || '' }; });
     expenses = (r.data || []).map(function (x) {
-      return { id: x.id, envelope_id: String(x.envelope_id), amount: x.amount == null ? null : Number(x.amount) || 0, note: x.note ? String(x.note) : '', spent_by: x.spent_by, spent_at: x.spent_at, has_photo: !!x.has_photo, voice_secs: x.voice_secs == null ? null : Number(x.voice_secs) };
+      return { id: x.id, envelope_id: String(x.envelope_id), amount: x.amount == null ? null : Number(x.amount) || 0, note: x.note ? String(x.note) : '', spent_by: x.spent_by, spent_at: x.spent_at, has_photo: !!x.has_photo, voice_secs: x.voice_secs == null ? null : Number(x.voice_secs), monthly_id: x.monthly_id || null };
     });
     weekLoaded = true;
     render();
@@ -1815,6 +2166,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     channel = sb.channel('expenses-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' }, function () { loadWeek(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'week_budgets' }, function () { loadWeek(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'monthly_payments' }, function () { loadMonthly(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_options' }, function () { if (!$('plan').hidden) loadPlan(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'pantry' }, function () { if (!$('plan').hidden) loadPlan(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_estimates' }, function () { if (!$('plan').hidden) loadPlan(); })
@@ -1841,6 +2193,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     // Household and this week's entries load at the same time.
     householdP = loadHousehold();
     loadWeek();
+    loadMonthly();
     try {
       var ok = await householdP;
       if (!ok) { clearCache(); notice('This account isn’t part of the household yet. Ask Mohamed to add it in Supabase.', true); return; }
@@ -1853,6 +2206,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
     if (!cached) showView('chat');
     render();
     subscribeLive();
+    runDue();
   }
 
   /* ---------- delete ---------- */
@@ -2077,6 +2431,7 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible' && myId && (!$('main').hidden || !$('chat').hidden)) loadWeek();
     if (document.visibilityState === 'visible' && myId && !$('plan').hidden) loadPlan();
+    if (document.visibilityState === 'visible' && myId) { loadMonthly(); runDue(); }
   });
 
   /* ---------- updates: phones keep an old copy, so check for a newer one ---------- */
@@ -2144,6 +2499,8 @@ body.chatting::before { content: ""; position: fixed; inset: 0 0 auto; height: e
   $('to-chat').addEventListener('click', function () { showView('chat'); });
   $('to-plan').addEventListener('click', function () { showView('plan'); renderPlan(); loadPlan(); });
   $('plan-back').addEventListener('click', function () { showView('chat'); });
+  $('to-monthly').addEventListener('click', openMonthlyView);
+  $('monthly-back').addEventListener('click', function () { showView('chat'); });
   $('plan-req').addEventListener('click', requestPlan);
   $('home-add').addEventListener('click', function () { openItemSheet(null, 'home'); });
   $('is-save').addEventListener('click', saveItemSheet);
